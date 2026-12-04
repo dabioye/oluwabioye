@@ -129,6 +129,44 @@ const store = require('../src/store');
   r = await req('/api/checkin/stats', { headers: { cookie: gate } });
   assert.equal((await r.json()).checkedIn, 1);
 
+  // The gate's offline list: each entry opens only with that guest's code, and none of it is readable without one.
+  assert.equal((await req('/api/checkin/offline')).status, 401, 'offline list needs the gate PIN');
+  r = await req('/api/admin/guests', json('POST', { name: 'Offline Olu', phone: '08012340000', table: '9', driverCard: true }, admin));
+  const off = await r.json();
+  r = await req('/api/checkin/offline', { headers: { cookie: gate } });
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  const roster = await r.json();
+  assert(roster.count >= 2 && Object.keys(roster.entries).length === roster.count);
+  assert(!JSON.stringify(roster).includes('Offline Olu') && !JSON.stringify(roster).includes(off.code), 'no names or codes in the clear');
+  const crypto = require('crypto');
+  const open = (code) => {
+    const dk = crypto.pbkdf2Sync(code, Buffer.from(roster.salt, 'base64url'), roster.iterations, 48, 'sha256');
+    const entry = roster.entries[dk.subarray(0, 16).toString('base64url')];
+    if (!entry) return null;
+    const [iv, ct] = entry.split('.').map((x) => Buffer.from(x, 'base64url'));
+    const d = crypto.createDecipheriv('aes-256-gcm', dk.subarray(16), iv);
+    d.setAuthTag(ct.subarray(-16));
+    return JSON.parse(Buffer.concat([d.update(ct.subarray(0, -16)), d.final()]).toString('utf8'));
+  };
+  assert.deepEqual(open(off.code), { name: 'Offline Olu', code: off.code, table: '9', driverCard: true, honour: '', rsvp: 'pending', checkedInAt: null });
+  assert(open(g.code).checkedInAt, 'the list knows who is already in');
+  assert.equal(open('ZZZZZ2'), null, 'a wrong code finds nothing');
+
+  // A check-in saved offline and sent later keeps the time it happened (within the last day; else now).
+  const then = new Date(Date.now() - 20 * 60e3).toISOString();
+  r = await req('/api/checkin', json('POST', { code: off.code, at: then }, gate));
+  assert.equal((await r.json()).status, 'ok');
+  r = await req('/api/admin/guests', { headers: { cookie: admin } });
+  assert.equal((await r.json()).guests.find((x) => x.id === off.id).checkedInAt, then);
+  r = await req('/api/checkin', json('POST', { code: off.code, at: new Date().toISOString() }, gate));
+  const again = await r.json();
+  assert.equal(again.status, 'repeat');
+  assert.equal(again.already, then);
+  const { checkInTime } = require('../src/offline-gate');
+  assert.notEqual(checkInTime('2001-01-01T00:00:00Z').slice(0, 4), '2001', 'too old: now instead');
+  assert(Date.parse(checkInTime(new Date(Date.now() + 864e5).toISOString())) <= Date.now() + 1000, 'future: now instead');
+  await req(`/api/admin/guests/${off.id}`, { method: 'DELETE', headers: { cookie: admin } });
+
   r = await req('/api/admin/guests', { headers: { cookie: admin } });
   const d = await r.json();
   const t = d.guests.find((x) => x.code === g.code);

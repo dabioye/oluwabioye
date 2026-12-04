@@ -251,23 +251,62 @@ test('ushers check guests in at the gate', async ({ page, request }) => {
   await expect(page.getByText('Already checked in')).toBeVisible();
 });
 
-test('the gate says plainly when a check-in doesn’t go through, and tries again', async ({ page, context, request }) => {
-  const g = await addGuest(request, { name: 'Kemi Offline', phone: '08055555556', events: ['trad'] });
+test('offline, the gate checks guests in from the phone’s own list and sends them when the connection is back', async ({ page, context, request }) => {
+  const g = await addGuest(request, { name: 'Kemi Offline', phone: '08055555556', events: ['trad'], table: '4' });
   await page.goto(`${INVITE}/checkin`);
   await page.getByLabel('PIN').fill('4321');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByLabel('Invitation code or guest name')).toBeVisible();
+  const status = page.getByLabel('Offline list');
+  await expect(status).toContainText('Offline list ready');
 
   await context.setOffline(true);
-  await expect(page.getByRole('status').filter({ hasText: 'No connection' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'No connection' })).toContainText('saved on this phone');
+  const box = page.getByLabel('Invitation code or guest name');
+  await box.fill(g.code);
+  await box.press('Enter');
+  await expect(page.getByText('Welcome')).toBeVisible();
+  await expect(page.getByText('Table 4')).toBeVisible();
+  await expect(page.getByText(/Offline · Saved on this phone/)).toBeVisible();
+  await expect(status).toContainText('1 saved check-in waiting to send');
+  // Undo works offline too: the saved check-in is dropped, and the guest can be checked in again.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('Check-in undone')).toBeVisible();
+  await expect(status).not.toContainText('waiting to send');
+  await box.fill(g.code);
+  await box.press('Enter');
+  await expect(page.getByText('Welcome')).toBeVisible();
+  await expect(status).toContainText('1 saved check-in waiting to send');
+  // The same card again, still offline: flagged.
+  await box.fill(g.code);
+  await box.press('Enter');
+  await expect(page.getByText('Already checked in')).toBeVisible();
+  // A code nobody has: not on the list, and the usher is told to check the printed list.
+  await box.fill('ZZZZZ2');
+  await box.press('Enter');
+  await expect(page.getByText('Not on the list')).toBeVisible();
+  await expect(page.getByText(/offline list from .* check the printed gate list/)).toBeVisible();
+
+  await context.setOffline(false);
+  await expect(page.getByRole('status').filter({ hasText: 'Sent 1 saved check-in' })).toBeVisible();
+  await expect(status).not.toContainText('waiting to send');
+  const guests = (await (await request.get(`${PUBLIC}/api/admin/guests`)).json()).guests as { id: string; checkedInAt: string | null }[];
+  expect(guests.find((x) => x.id === g.id)?.checkedInAt).toBeTruthy();
+});
+
+test('without an offline list, the gate says plainly when a check-in doesn’t go through, and tries again', async ({ page, request }) => {
+  const g = await addGuest(request, { name: 'Tade Retry', phone: '08055555557', events: ['trad'] });
+  await page.route('**/api/checkin/offline', (r) => r.abort());
+  await page.goto(`${INVITE}/checkin`);
+  await page.getByLabel('PIN').fill('4321');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByLabel('Offline list')).toContainText('not downloaded yet');
+  await page.route('**/api/checkin', (r) => r.abort());
   await page.getByLabel('Invitation code or guest name').fill(g.code);
   await page.getByLabel('Invitation code or guest name').press('Enter');
   const alert = page.getByRole('alert').filter({ hasText: 'Not checked in' });
   await expect(alert).toBeVisible();
   await expect(alert).toContainText(`The guest (${g.code}) is not checked in yet.`);
-
-  await context.setOffline(false);
-  await expect(page.getByRole('status').filter({ hasText: 'No connection' })).toHaveCount(0);
+  await page.unroute('**/api/checkin');
   await alert.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByText('Welcome')).toBeVisible();
   await expect(alert).toHaveCount(0);

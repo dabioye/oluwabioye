@@ -14,6 +14,7 @@ const { parseCsv, toCsv } = require('./src/csv');
 const whatsapp = require('./src/whatsapp');
 const budget = require('./src/budget');
 const backup = require('./src/backup');
+const offlineGate = require('./src/offline-gate');
 const email = require('./src/email');
 const leads = require('./src/leads');
 const wishes = require('./src/wishes');
@@ -629,8 +630,13 @@ app.post('/api/checkin', needStaff, wrap(async (req, res) => {
   if (!g) return res.json({ status: 'missing', code });
   if (req.body.undo) { await store.undoCheckIn(g); return res.json({ status: 'undone', guest: g }); }
   if (g.rsvp === 'no') return res.json({ status: 'declined', guest: g });
-  const already = await store.checkIn(g);
+  // A check-in made offline at the gate and sent later carries the time it really happened.
+  const already = await store.checkIn(g, offlineGate.checkInTime(req.body.at));
   res.json({ status: already ? 'repeat' : 'ok', guest: g, already });
+}));
+// The gate's offline list: every entry locked with that guest's own code (see src/offline-gate.js).
+app.get('/api/checkin/offline', needStaff, wrap(async (req, res) => {
+  res.set('Cache-Control', 'no-store').json(await offlineGate.roster(await store.all(), SECRET()));
 }));
 app.get('/api/checkin/stats', needStaff, wrap(async (req, res) => {
   const all = await store.all();

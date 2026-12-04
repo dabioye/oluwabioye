@@ -286,7 +286,7 @@ Everyone invited to the reception who hasn't declined, by table, plus who is **s
 
 ## On the day
 
-Give ushers `/checkin` and the PIN. Green = welcome, amber = card already used, red = not on the list or declined. If a check-in can't reach the server, a red **Not checked in** panel says so, with **Try again**; a banner shows while the phone is offline.
+Give ushers `/checkin` and the PIN. Green = welcome, amber = card already used, red = not on the list or declined. **Offline:** each usher's phone keeps an offline copy of the guest list (refreshed every 5 minutes while online; the gate shows when it was last updated). If the connection drops, scanning a card or typing a code still answers green, amber or red from that copy; check-ins are saved on the phone and sent by themselves when the connection is back, with the time they happened. If another phone had already checked the same guest in, the usher is told. Name search needs a connection. Every entry in the copy is locked with that guest's own code, so the phone can only open the entry for a card it scans: ushers still can't read the guest list. **Have each usher open `/checkin` with a connection before guests arrive**, so the copy is on their phone. A phone without the copy shows a red **Not checked in** panel with **Try again** when a check-in can't go through.
 
 Print the **Gate list** (`/admin/gate-list`, top of the desk) the night before: everyone invited to the reception, A to Z (titles ignored), with code, table, RSVP, driver card and a box to tick. It's the fallback if phones or the network fail.
 
