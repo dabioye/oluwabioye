@@ -1,11 +1,12 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, CameraOff, RotateCw, Search, WifiOff } from 'lucide-react';
+import { Camera, CameraOff, CloudUpload, RotateCw, Search, WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { api, ApiError } from '@/lib/api';
 import { clock } from '@/lib/format';
+import { codeOf, loadQueue, loadRoster, lookup, pendingFor, refreshRoster, saveQueue, sync, type Roster } from '@/lib/offline-gate';
 import { Checking, StaffHeader, StaffLogin, StaffPage } from './staff-shell';
 import { GateResultPanel, type GateResult } from './gate-result';
 import { useSession } from './session';
@@ -37,6 +38,11 @@ function Gate() {
   const [problem, setProblem] = useState<Problem | null>(null);
   const [searchFailed, setSearchFailed] = useState(false);
   const [online, setOnline] = useState(true);
+  // The offline list (each entry opens only with that guest's code) and the check-ins saved while offline.
+  const [roster, setRoster] = useState<Roster | null>(() => loadRoster());
+  const [waiting, setWaiting] = useState(() => loadQueue().length);
+  const [synced, setSynced] = useState<{ sent: number; conflicts: { name: string; already: string }[] } | null>(null);
+  const syncing = useRef(false);
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -63,12 +69,92 @@ function Gate() {
     return () => clearInterval(i);
   }, [loadStats]);
 
+  // Keep the offline list fresh while there's a connection.
+  useEffect(() => {
+    const get = () => navigator.onLine && refreshRoster().then(setRoster, () => {});
+    void get();
+    const i = setInterval(() => !document.hidden && get(), 5 * 60e3);
+    return () => clearInterval(i);
+  }, []);
+
+  /** Sends check-ins saved offline, oldest first; anything still unsendable stays saved. */
+  const flush = useCallback(async () => {
+    if (syncing.current || !loadQueue().length) return;
+    syncing.current = true;
+    try {
+      const r = await sync();
+      if (r.sent) setSynced((cur) => ({ sent: (cur?.sent ?? 0) + r.sent, conflicts: [...(cur?.conflicts ?? []), ...r.conflicts] }));
+      void loadStats();
+    } catch {
+      /* still offline: try again later */
+    } finally {
+      syncing.current = false;
+      setWaiting(loadQueue().length);
+    }
+  }, [loadStats]);
+  useEffect(() => {
+    const first = setTimeout(flush, 1000); // anything saved before this page was last closed
+    window.addEventListener('online', flush);
+    const i = setInterval(flush, 20_000);
+    return () => {
+      clearTimeout(first);
+      window.removeEventListener('online', flush);
+      clearInterval(i);
+    };
+  }, [flush]);
+
+  /** The answer from this phone's offline list; check-ins are saved to send later. */
+  const checkOffline = useCallback(
+    async (raw: string, undo: boolean): Promise<GateResult | null> => {
+      if (!roster) return null;
+      const code = codeOf(raw);
+      const g = await lookup(roster, code);
+      if (!g)
+        return {
+          status: 'missing',
+          code,
+          offline: true,
+          note: `Checked against this phone’s offline list from ${clock(roster.at)}. Anyone added since isn’t on it: check the printed gate list.`,
+        };
+      const guest = { name: g.name, code: g.code, table: g.table, driverCard: g.driverCard, honour: g.honour };
+      const queue = loadQueue();
+      if (undo) {
+        const i = queue.findLastIndex((x) => x.code === code && !x.undo);
+        if (i >= 0) queue.splice(i, 1);
+        else queue.push({ code, at: new Date().toISOString(), undo: true });
+        saveQueue(queue);
+        setWaiting(queue.length);
+        return { status: 'undone', guest, offline: true };
+      }
+      if (g.rsvp === 'no') return { status: 'declined', guest, offline: true };
+      const already = pendingFor(code) || g.checkedInAt;
+      if (already) return { status: 'repeat', guest, already, offline: true };
+      queue.push({ code, at: new Date().toISOString() });
+      saveQueue(queue);
+      setWaiting(queue.length);
+      return { status: 'ok', guest, offline: true, note: 'Saved on this phone. It’s sent automatically when the connection is back.' };
+    },
+    [roster],
+  );
+
   const check = useCallback(
     async (code: string, undo = false) => {
       if (busy.current) return;
       busy.current = true;
       try {
-        const r = await api<GateResult>('/api/checkin', { body: { code, undo } });
+        let r: GateResult;
+        try {
+          r = await api<GateResult>('/api/checkin', { body: { code, undo } });
+          void flush();
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 401) {
+            location.reload();
+            return;
+          }
+          const offline = await checkOffline(code, undo).catch(() => null);
+          if (!offline) throw e;
+          r = offline;
+        }
         setProblem(null);
         setResult(r);
         navigator.vibrate?.(r.status === 'ok' ? 80 : [60, 60, 60]);
@@ -77,9 +163,8 @@ function Gate() {
           clearTimeout(clearResult.current);
           clearResult.current = setTimeout(() => setResult((cur) => (cur === r ? null : cur)), 6000);
         }
-        loadStats();
+        if (!r.offline) void loadStats();
       } catch (e) {
-        if (e instanceof ApiError && e.status === 401) return location.reload();
         // Never fail quietly at the gate: an usher must know the guest isn't checked in yet.
         setResult(null);
         setProblem({
@@ -92,7 +177,7 @@ function Gate() {
         busy.current = false;
       }
     },
-    [loadStats],
+    [loadStats, flush, checkOffline],
   );
 
   // Name search as you type; a 6-character code or a scanned link checks in directly.
@@ -164,8 +249,38 @@ function Gate() {
       <StaffHeader title="Gate check-in" subtitle={stats ? `${stats.checkedIn} arrived of ${stats.expected} expected` : 'Loading…'} />
       {!online && (
         <p role="status" className="mt-4 mb-0 flex items-center gap-2 rounded-md border border-warn/60 bg-warn/10 px-3 py-2.5 font-ui text-[0.9rem] text-warn">
-          <WifiOff className="size-4 shrink-0" /> No connection. Check-ins won’t go through until it’s back.
+          <WifiOff className="size-4 shrink-0" />
+          {roster
+            ? 'No connection. Scan cards and type codes as usual: check-ins are saved on this phone and sent when it’s back. Name search needs a connection.'
+            : 'No connection, and this phone has no offline list yet. Use the printed gate list until the connection is back.'}
         </p>
+      )}
+      <p className="mt-3 mb-0 flex flex-wrap items-center gap-x-3 gap-y-1 font-ui text-[0.78rem] text-ivory-dim" aria-label="Offline list">
+        <span>
+          {roster
+            ? `Offline list ready: ${roster.count} guests, updated ${clock(roster.at)}`
+            : 'Offline list not downloaded yet: open this page once with a connection'}
+        </span>
+        {waiting > 0 && (
+          <span className="inline-flex items-center gap-1 text-warn">
+            <CloudUpload className="size-3.5" /> {waiting} saved {waiting === 1 ? 'check-in' : 'check-ins'} waiting to send
+          </span>
+        )}
+      </p>
+      {synced && (
+        <div role="status" className="mt-2 rounded-md border border-ok/40 bg-ok/10 px-3 py-2 font-ui text-[0.85rem]">
+          <p className="m-0 text-ok">
+            Sent {synced.sent} saved {synced.sent === 1 ? 'check-in' : 'check-ins'}.
+            <button type="button" className="ml-2 cursor-pointer border-0 bg-transparent p-0 text-ivory-dim underline" onClick={() => setSynced(null)}>
+              Dismiss
+            </button>
+          </p>
+          {synced.conflicts.map((c) => (
+            <p key={c.name + c.already} className="m-0 mt-1 text-warn">
+              {c.name} had already been checked in at {clock(c.already)} on another phone. Their card may have been shared.
+            </p>
+          ))}
+        </div>
       )}
       <Card className="mt-4 border-hairline-soft bg-navy-2/60">
         <CardContent className="grid gap-3">

@@ -119,10 +119,10 @@ function jsonBackend() {
       return patch(g.id, { openCount: (cur.openCount || 0) + 1, openedAt: cur.openedAt || now() }, cur.openedAt ? null : 'opened');
     },
     async setRsvp(g, rsvp, note) { return patch(g.id, { rsvp, rsvpAt: now(), rsvpNote: String(note || '').slice(0, 500) }, 'rsvp', rsvp); },
-    async checkIn(g) {
+    async checkIn(g, at = now()) {
       const cur = find(g.id);
       if (cur.checkedInAt) return cur.checkedInAt;
-      await patch(g.id, { checkedInAt: now() }, 'checkin');
+      await patch(g.id, { checkedInAt: at }, 'checkin');
       return null;
     },
     async undoCheckIn(g) { return patch(g.id, { checkedInAt: null }); },
@@ -293,13 +293,13 @@ function firestoreBackend() {
       return patch(g.id, p, first ? 'opened' : null);
     },
     async setRsvp(g, rsvp, note) { return patch(g.id, { rsvp, rsvpAt: now(), rsvpNote: String(note || '').slice(0, 500) }, 'rsvp', rsvp); },
-    async checkIn(g) {
+    async checkIn(g, at = now()) {
       // Transaction so two ushers scanning the same card at once can't both get "Welcome".
       const ref = guests.doc(g.id);
       const already = await db.runTransaction(async (tx) => {
         const cur = data(await tx.get(ref));
         if (cur.checkedInAt) return cur.checkedInAt;
-        tx.update(ref, { checkedInAt: now() });
+        tx.update(ref, { checkedInAt: at });
         return null;
       });
       if (!already) await log('checkin', g);

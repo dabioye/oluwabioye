@@ -1,10 +1,18 @@
-import { CircleAlert, CircleCheck, CircleX, Undo2 } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleX, Undo2, WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { clock } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 export type GateGuest = { name: string; code: string; table?: string; driverCard?: boolean; honour?: string };
-export type GateResult = { status: 'ok' | 'repeat' | 'declined' | 'missing' | 'undone'; guest?: GateGuest; already?: string; code?: string };
+export type GateResult = {
+  status: 'ok' | 'repeat' | 'declined' | 'missing' | 'undone';
+  guest?: GateGuest;
+  already?: string;
+  code?: string;
+  /** Answered from this phone's offline list, with what the usher should know about that. */
+  offline?: boolean;
+  note?: string;
+};
 
 const TONE = {
   ok: ['border-ok/60 bg-ok/15', 'text-ok', CircleCheck],
@@ -40,6 +48,11 @@ export function GateResultPanel({ res, onUndo }: { res: GateResult; onUndo?: () 
         </p>
       )}
       {res.status === 'ok' && extra && <p className="m-0 mt-1 text-ivory-dim">{extra}</p>}
+      {res.offline && (
+        <p className="m-0 mt-2 inline-flex items-center gap-1.5 font-ui text-[0.82rem] text-ivory-dim">
+          <WifiOff className="size-3.5 shrink-0" /> Offline · {res.note || 'from this phone’s offline list'}
+        </p>
+      )}
       {res.status === 'ok' && onUndo && (
         <Button variant="outline" size="sm" className="mt-3 border-gold/50 bg-transparent text-gold" onClick={onUndo}>
           <Undo2 /> Undo
