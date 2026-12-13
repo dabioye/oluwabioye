@@ -70,6 +70,7 @@ export function activityText(a: Activity) {
     wafailed: `WhatsApp invite to ${a.name} failed${a.extra ? `: ${a.extra}` : ''}`,
     church: `${a.name} replied to the church RSVP (${a.extra})`,
     nudged: `Reminded ${a.name} to RSVP`,
+    planner: `Planner sign-in for ${a.name} ${a.extra}`,
   };
   return t[a.type] || a.type;
 }

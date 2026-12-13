@@ -19,6 +19,8 @@ const email = require('./src/email');
 const leads = require('./src/leads');
 const wishes = require('./src/wishes');
 const churchCards = require('./src/church-cards');
+const planners = require('./src/planners');
+const actor = require('./src/actor');
 
 const PORT = process.env.PORT || 3000;
 const env = (k) => process.env[k] || '';
@@ -47,22 +49,28 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 // Firebase Hosting strips every cookie except one named "__session", so that's the name we use.
 const COOKIE = '__session';
 const sign = (v) => crypto.createHmac('sha256', SECRET()).update(v).digest('base64url');
-function issue(req, res, role, days) {
+// A planner's sessions carry their id after the role ("admin~3f9a…"), so the feed can name them and the couple
+// can end their access by removing them. Sessions from the main password and gate PIN carry no id.
+function issue(req, res, role, days, who = req.session?.who || '') {
   const exp = Date.now() + days * 864e5;
-  const val = `${role}.${exp}`;
+  const val = `${who ? `${role}~${who}` : role}.${exp}`;
   const secure = req.secure || BASE_URL().startsWith('https');
   res.cookie(COOKIE, `${val}.${sign(val)}`, { httpOnly: true, sameSite: 'lax', secure, maxAge: days * 864e5, path: '/' });
 }
-function roleOf(req) {
+function readCookie(req) {
   const m = new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`).exec(req.headers.cookie || '');
   if (!m) return null;
-  const [role, exp, sig] = decodeURIComponent(m[1]).split('.');
-  if (!role || !exp || !sig) return null;
-  const expect = sign(`${role}.${exp}`);
+  const [val, exp, sig] = decodeURIComponent(m[1]).split('.');
+  if (!val || !exp || !sig) return null;
+  const expect = sign(`${val}.${exp}`);
   if (sig.length !== expect.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expect))) return null;
   if (Date.now() > Number(exp)) return null;
-  return role;
+  const [role, who = ''] = val.split('~');
+  return { role, who };
 }
+const roleOf = (req) => req.session?.role || null;
+// Planner sessions only: true when signed in with a planner's own password.
+const isPlanner = (req) => !!req.session?.who;
 // 'couple' is an admin session with the private budget unlocked (it has its own passcode).
 const isAdmin = (req) => ['admin', 'couple'].includes(roleOf(req));
 const isCouple = (req) => roleOf(req) === 'couple';
@@ -70,6 +78,14 @@ const isStaff = (req) => ['admin', 'couple', 'checkin'].includes(roleOf(req));
 const needAdmin = (req, res, next) => (isAdmin(req) ? next() : res.status(401).json({ error: 'Sign in again' }));
 const needCouple = (req, res, next) => (isCouple(req) ? next() : res.status(isAdmin(req) ? 403 : 401).json({ error: isAdmin(req) ? 'Enter the budget passcode' : 'Sign in again' }));
 const needStaff = (req, res, next) => (isStaff(req) ? next() : res.status(401).json({ error: 'Sign in again' }));
+// Every request: who is signed in (a removed planner's session stops working), and who to name in the activity feed.
+app.use(wrap(async (req, res, next) => {
+  const s = readCookie(req);
+  const p = s?.who ? await planners.byId(s.who) : null;
+  req.session = s && (!s.who || p) ? { ...s, name: p?.name || '' } : null;
+  const by = !req.session ? '' : req.session.name || (req.session.role === 'checkin' ? 'Gate' : 'Main login');
+  actor.run(by, next);
+}));
 const safeEq = (a, b) => crypto.timingSafeEqual(crypto.createHash('sha256').update(String(a)).digest(), crypto.createHash('sha256').update(String(b)).digest());
 
 // Small per-instance limiter for password and PIN attempts.
@@ -291,23 +307,28 @@ app.post('/api/leads', limit(5, 10 * 60e3), wrap(async (req, res) => {
 }));
 
 // ---------- staff sign-in ----------
-app.get('/api/session', (req, res) => res.json({ role: roleOf(req) }));
+app.get('/api/session', (req, res) => res.json({ role: roleOf(req), name: req.session?.name || null, planner: isPlanner(req) }));
 // Sign-in attempts per minute per visitor (raised only by the browser tests, which sign in often).
-app.post('/api/login', limit(Number(env('LOGIN_LIMIT')) || 8, 60_000), (req, res) => {
+// The main password, or a planner's own password, opens the desk; the gate also takes the PIN.
+app.post('/api/login', limit(Number(env('LOGIN_LIMIT')) || 8, 60_000), wrap(async (req, res) => {
   const kind = req.body.kind === 'checkin' ? 'checkin' : 'admin';
   const given = String(req.body.password || '');
   const pw = env('ADMIN_PASSWORD');
   const pin = env('CHECKIN_PIN');
-  if (kind === 'admin') {
-    if (!pw) return res.status(503).json({ error: 'ADMIN_PASSWORD isn’t set on the server yet.' });
-    if (!safeEq(given, pw)) return res.status(401).json({ error: 'That password didn’t work.' });
-    issue(req, res, 'admin', 30);
-    return res.json({ role: 'admin' });
+  const role = kind === 'admin' ? 'admin' : 'checkin';
+  const days = kind === 'admin' ? 30 : 3;
+  if ((pw && safeEq(given, pw)) || (kind === 'checkin' && pin && safeEq(given, pin))) {
+    issue(req, res, role, days, '');
+    return res.json({ role, name: null });
   }
-  if (!((pin && safeEq(given, pin)) || (pw && safeEq(given, pw)))) return res.status(401).json({ error: 'That PIN didn’t work.' });
-  issue(req, res, 'checkin', 3);
-  res.json({ role: 'checkin' });
-});
+  const p = given ? await planners.check(given) : null;
+  if (p) {
+    issue(req, res, role, days, p.id);
+    return res.json({ role, name: p.name });
+  }
+  if (kind === 'admin' && !pw) return res.status(503).json({ error: 'ADMIN_PASSWORD isn’t set on the server yet.' });
+  res.status(401).json({ error: kind === 'admin' ? 'That password didn’t work.' : 'That PIN didn’t work.' });
+}));
 app.post('/api/logout', (req, res) => {
   res.clearCookie(COOKIE, { path: '/' });
   res.json({ ok: true });
@@ -384,6 +405,24 @@ api.post('/guests/:id/nudged', wrap(async (req, res) => {
 }));
 // Backups: the daily copies kept, and a download of one (or of everything as it is now). The budget is
 // left out unless the budget is unlocked.
+// Planner sign-ins: only the couple (main password) can see, add or remove them, never a planner.
+const notPlanner = (req, res, next) => (isPlanner(req) ? res.status(403).json({ error: 'Only Sarah and Damilare can manage planner sign-ins.' }) : next());
+api.get('/planners', notPlanner, wrap(async (req, res) => res.json({ planners: await planners.list() })));
+api.post('/planners', notPlanner, limit(20, 60_000), wrap(async (req, res) => {
+  try {
+    const p = await planners.add(req.body.name, req.body.password);
+    await store.logActivity('planner', { name: p.name }, 'added');
+    res.json(p);
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}));
+api.delete('/planners/:id', notPlanner, wrap(async (req, res) => {
+  const p = await planners.byId(req.params.id);
+  if (!p || !(await planners.remove(p.id))) return res.status(404).json({ error: 'Not found' });
+  await store.logActivity('planner', { name: p.name }, 'removed');
+  res.json({ ok: true });
+}));
 api.get('/backups', wrap(async (req, res) => res.json({ days: await backup.list(), keep: backup.KEEP })));
 api.get('/backup.json', wrap(async (req, res) => {
   const day = /^\d{4}-\d{2}-\d{2}$/.test(req.query.day || '') ? req.query.day : '';
@@ -573,6 +612,7 @@ priv.use(needAdmin);
 priv.get('/status', wrap(async (req, res) => res.json({ passcodeSet: await budget.hasPasscode(), unlocked: isCouple(req) })));
 // First time: choose the passcode. Later: change it, only while unlocked.
 priv.post('/passcode', limit(8, 60_000), wrap(async (req, res) => {
+  if (isPlanner(req)) return res.status(403).json({ error: 'Only Sarah and Damilare can set the budget passcode.' });
   if ((await budget.hasPasscode()) && !isCouple(req)) return res.status(403).json({ error: 'Unlock the budget first' });
   try { await budget.setPasscode(req.body.passcode); } catch (e) { return res.status(400).json({ error: e.message }); }
   issue(req, res, 'couple', BUDGET_DAYS);

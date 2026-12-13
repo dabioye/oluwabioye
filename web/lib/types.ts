@@ -139,7 +139,10 @@ export type WhatsAppTemplate = {
   footer: string;
   buttons: { type: string; text: string; url: string }[];
 };
-export type Activity = { at: string; type: string; guestId: string | null; name: string; extra: string };
+/** `by`: who did it (a planner's name, "Main login" or "Gate"); empty for guests' own actions. */
+export type Activity = { at: string; type: string; guestId: string | null; name: string; extra: string; by?: string };
+/** A planner's own sign-in (the password is never sent back). */
+export type Planner = { id: string; name: string; at: string; lastAt: string | null };
 /** A church invitation card made for a person or a group (no code: the church wedding is open). */
 export type ChurchCard = {
   id: string;

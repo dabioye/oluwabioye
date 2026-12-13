@@ -10,7 +10,7 @@ import { WaxSeal } from '@/components/wedding/wax-seal';
 import { api, ApiError } from '@/lib/api';
 import type { Role } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { signOut } from './session';
+import { signOut, useSession } from './session';
 
 /** Password (couple) or PIN (ushers) sign-in card. */
 export function StaffLogin({ kind, onSignedIn }: { kind: 'admin' | 'checkin'; onSignedIn: (r: Role) => void }) {
@@ -25,7 +25,7 @@ export function StaffLogin({ kind, onSignedIn }: { kind: 'admin' | 'checkin'; on
           <Monogram className="mx-auto w-24 text-gold" />
           <h1 className="display m-0 text-2xl">{admin ? 'Invitation desk' : 'Gate check-in'}</h1>
           <p className="lede m-0 text-lg">
-            {admin ? 'For Sarah, Damilare and the planning team.' : 'For ushers at the entrance. Ask the planning team for the PIN.'}
+            {admin ? 'For Sarah, Damilare and the planning team. Planners can use their own password.' : 'For ushers at the entrance. Ask the planning team for the PIN.'}
           </p>
           <form
             className="mt-2 grid gap-3 text-left"
@@ -85,6 +85,7 @@ export function StaffHeader({
   links?: { href: string; label: string; external?: boolean }[];
   signOutTo?: string;
 }) {
+  const { name } = useSession();
   return (
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline-soft pt-4 pb-4">
       <div className="flex items-center gap-3">
@@ -105,6 +106,7 @@ export function StaffHeader({
             {l.label}
           </a>
         ))}
+        {name && <span className="py-1.5 text-gold normal-case tracking-normal">Signed in as {name}</span>}
         <button
           type="button"
           onClick={() => signOut(signOutTo)}

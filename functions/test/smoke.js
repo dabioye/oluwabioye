@@ -45,13 +45,13 @@ const store = require('../src/store');
   assert.deepEqual([church.length, church[0].party], [1, 6]);
 
   // Sessions
-  assert.deepEqual(await (await req('/api/session')).json(), { role: null });
+  assert.deepEqual(await (await req('/api/session')).json(), { role: null, name: null, planner: false });
   assert.equal((await login('admin', 'bad')).status, 401);
   const a = await login('admin', 'test-admin');
   assert.equal(a.status, 200);
   const admin = a.cookie;
   assert(admin.startsWith('__session='), 'Firebase-compatible cookie name');
-  assert.deepEqual(await (await req('/api/session', { headers: { cookie: admin } })).json(), { role: 'admin' });
+  assert.deepEqual(await (await req('/api/session', { headers: { cookie: admin } })).json(), { role: 'admin', name: null, planner: false });
   assert.equal((await req('/api/admin/guests')).status, 401);
 
   r = await req('/api/admin/guests', json('POST', { name: 'Tope Omidiji', phone: '08031234567', side: 'groom', driverCard: true }, admin));
@@ -655,7 +655,7 @@ const store = require('../src/store');
   r = await req('/api/budget/passcode', json('POST', { passcode: 'our-secret-2026' }, admin));
   assert.equal(r.status, 200);
   let couple = cookieOf(r);
-  assert.deepEqual(await (await req('/api/session', { headers: { cookie: couple } })).json(), { role: 'couple' });
+  assert.deepEqual(await (await req('/api/session', { headers: { cookie: couple } })).json(), { role: 'couple', name: null, planner: false });
   assert.equal((await req('/api/admin/guests', { headers: { cookie: couple } })).status, 200, 'still works as an admin session');
   assert.equal((await req('/api/budget/passcode', json('POST', { passcode: 'hijacked-1' }, admin))).status, 403, 'a set passcode can’t be replaced without unlocking');
   assert.equal(JSON.stringify(await store.getDoc('budget-lock')).includes('our-secret'), false, 'only a hash is stored');
@@ -744,6 +744,39 @@ const store = require('../src/store');
   assert(copy.budget && Array.isArray(copy.budget.funds), 'the couple’s copy has the budget');
   assert.equal((await req('/api/admin/backup.json?day=2001-01-01', { headers: { cookie: admin } })).status, 404);
   assert.equal((await req('/api/admin/backups')).status, 401, 'backups need sign-in');
+
+  // Planner sign-ins: made by the couple, each with their own password; the feed names who did what, and
+  // removing a planner ends their sessions at once.
+  const addPlanner = (body, cookie = admin) => req('/api/admin/planners', json('POST', body, cookie));
+  assert.equal((await addPlanner({ name: 'Busayo', password: 'short' })).status, 400);
+  r = await addPlanner({ name: 'Busayo', password: 'busayo-pass-1' });
+  const busayo = await r.json();
+  assert.equal(busayo.name, 'Busayo');
+  assert.equal(busayo.hash, undefined, 'hash never leaves the server');
+  assert.equal((await addPlanner({ name: 'busayo', password: 'other-pass-2' })).status, 400, 'one sign-in per name');
+  assert.equal((await addPlanner({ name: 'Hope', password: 'busayo-pass-1' })).status, 400, 'passwords are not shared');
+  assert.equal((await login('admin', 'busayo-pass-2')).status, 401);
+  const pl = await login('admin', 'busayo-pass-1');
+  assert.deepEqual(pl.body, { role: 'admin', name: 'Busayo' });
+  assert.deepEqual(await (await req('/api/session', { headers: { cookie: pl.cookie } })).json(), { role: 'admin', name: 'Busayo', planner: true });
+  assert.equal((await req('/api/admin/planners', { headers: { cookie: pl.cookie } })).status, 403, 'planners can’t see or add sign-ins');
+  assert.equal((await addPlanner({ name: 'Mallory', password: 'mallory-pass' }, pl.cookie)).status, 403);
+  r = await req('/api/admin/guests', json('POST', { name: 'Planner Added Guest', phone: '08030009999', events: ['trad'] }, pl.cookie));
+  assert.equal(r.status, 200);
+  const plFeed = (await (await req('/api/admin/guests', { headers: { cookie: admin } })).json()).activity;
+  assert.equal(plFeed.find((a) => a.name === 'Planner Added Guest' && a.type === 'added').by, 'Busayo');
+  assert.equal(plFeed.find((a) => a.type === 'planner' && a.name === 'Busayo').by, 'Main login');
+  const listed = (await (await req('/api/admin/planners', { headers: { cookie: admin } })).json()).planners;
+  assert.equal(listed.length, 1);
+  assert(listed[0].lastAt, 'last sign-in recorded');
+  const gatePl = await login('checkin', 'busayo-pass-1');
+  assert.deepEqual(gatePl.body, { role: 'checkin', name: 'Busayo' }, 'planners can open the gate with their own password');
+  assert.equal((await req('/api/budget/passcode', json('POST', { passcode: '9999' }, pl.cookie))).status, 403, 'only the couple sets the budget passcode');
+  assert.equal((await req(`/api/admin/planners/${busayo.id}`, { method: 'DELETE', headers: { cookie: admin } })).status, 200);
+  require('../src/planners')._reset();
+  assert.equal((await req('/api/admin/guests', { headers: { cookie: pl.cookie } })).status, 401, 'removed planner is signed out');
+  assert.equal((await req('/api/checkin/stats', { headers: { cookie: gatePl.cookie } })).status, 401);
+  assert.equal((await login('admin', 'busayo-pass-1')).status, 401);
 
   r = await req('/api/logout', { method: 'POST', headers: { cookie: admin } });
   assert.match(r.headers.get('set-cookie'), /__session=;/);

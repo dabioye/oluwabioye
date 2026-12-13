@@ -3,6 +3,7 @@
 //   - JSON file: used for local development / any plain Node host
 const crypto = require('crypto');
 const cfg = require('./config');
+const actor = require('./actor');
 
 // No 0/O/1/I/L so codes are easy to read aloud and type at the gate.
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -78,7 +79,7 @@ function jsonBackend() {
   const persistNow = () => { fs.writeFileSync(FILE + '.tmp', JSON.stringify(state, null, 2)); fs.renameSync(FILE + '.tmp', FILE); };
   const persist = () => (queue = queue.then(persistNow).catch((e) => console.error('persist failed', e)));
   const log = (type, g, extra = '') => {
-    state.activity.unshift({ at: now(), type, guestId: g?.id || null, name: g?.name || '', extra });
+    state.activity.unshift({ at: now(), type, guestId: g?.id || null, name: g?.name || '', extra, by: actor.current() });
     state.activity = state.activity.slice(0, 500);
   };
   const find = (id) => state.guests.find((g) => g.id === id);
@@ -229,7 +230,7 @@ function firestoreBackend() {
   const acts = db.collection('activity');
   const pub = db.collection('churchRsvps');
   const data = (snap) => (snap.exists ? snap.data() : null);
-  const log = (type, g, extra = '') => acts.add({ at: now(), type, guestId: g?.id || null, name: g?.name || '', extra }).catch((e) => console.error(e));
+  const log = (type, g, extra = '') => acts.add({ at: now(), type, guestId: g?.id || null, name: g?.name || '', extra, by: actor.current() }).catch((e) => console.error(e));
   const msgDoc = (id) => db.collection('messages').doc(crypto.createHash('sha256').update(String(id)).digest('hex').slice(0, 40));
   const patch = async (id, p, logType, extra) => {
     const ref = guests.doc(id);
