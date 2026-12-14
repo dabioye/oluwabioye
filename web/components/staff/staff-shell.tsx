@@ -25,7 +25,9 @@ export function StaffLogin({ kind, onSignedIn }: { kind: 'admin' | 'checkin'; on
           <Monogram className="mx-auto w-24 text-gold" />
           <h1 className="display m-0 text-2xl">{admin ? 'Invitation desk' : 'Gate check-in'}</h1>
           <p className="lede m-0 text-lg">
-            {admin ? 'For Sarah, Damilare and the planning team. Planners can use their own password.' : 'For ushers at the entrance. Ask the planning team for the PIN.'}
+            {admin
+              ? 'For Sarah, Damilare and the planning team. Planners can use their own password.'
+              : 'For ushers at the entrance. Ask the planning team for the PIN.'}
           </p>
           <form
             className="mt-2 grid gap-3 text-left"
