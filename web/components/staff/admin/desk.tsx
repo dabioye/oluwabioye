@@ -36,6 +36,11 @@ const sentId = (g: Guest, k: SendKind) => (k === 'church' ? g.waChurchMessageId 
 const waState = (g: Guest, k: InviteKind) => (k === 'church' ? g.waChurchStatus : g.waStatus);
 const waError = (g: Guest, k: InviteKind) => (k === 'church' ? g.waChurchError : g.waError) || 'Delivery failed';
 /** The invitations WhatsApp Business couldn't deliver to this guest. */
+/** Which invitation a guest has: the reception (traditional wedding) only, the church only, or both. */
+type Invited = 'trad' | 'church' | 'both' | 'none';
+const invitedTo = (g: Guest): Invited =>
+  g.events.includes('trad') ? (g.events.includes('church') ? 'both' : 'trad') : g.events.includes('church') ? 'church' : 'none';
+const INVITED_LABEL: Record<Invited, string> = { trad: 'Reception only', church: 'Church only', both: 'Church and reception', none: 'No invitation ticked' };
 const failedKinds = (g: Guest) => (['trad', 'church'] as InviteKind[]).filter((k) => waState(g, k) === 'failed');
 
 /** What Meta's failure reasons usually mean, and what to do about each. */
@@ -71,6 +76,7 @@ export function Desk() {
   const [q, setQ] = useState('');
   const [side, setSide] = useState<Side | 'any'>('any');
   const [failedOnly, setFailedOnly] = useState(false);
+  const [invited, setInvited] = useState<Invited | 'any'>('any');
   const [nudging, setNudging] = useState(false);
   const [editing, setEditing] = useState<Guest | null | undefined>(undefined); // undefined = closed, null = new
   const [importing, setImporting] = useState(false);
@@ -216,10 +222,11 @@ export function Desk() {
     return guests
       .filter((g) => stage === 'all' || stageOf(g) === stage)
       .filter((g) => side === 'any' || g.side === side)
+      .filter((g) => invited === 'any' || invitedTo(g) === invited)
       .filter((g) => !failedOnly || failedKinds(g).length > 0)
       .filter((g) => !needle || [g.name, g.phone, g.email, g.group, g.code, g.table].join(' ').toLowerCase().includes(needle))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [guests, stage, side, q, failedOnly]);
+  }, [guests, stage, side, invited, q, failedOnly]);
 
   // Invitations WhatsApp Business couldn't deliver, grouped by Meta's reason, so numbers get fixed before a resend.
   const failures = useMemo(() => {
@@ -234,6 +241,11 @@ export function Desk() {
   }, [guests]);
   // Guests who were sent their invitation but haven't replied: the RSVP reminder.
   const toNudge = useMemo(() => guests.filter(needsNudge).sort((a, b) => a.name.localeCompare(b.name)), [guests]);
+  const invitedCounts = useMemo(() => {
+    const c: Record<Invited, number> = { trad: 0, church: 0, both: 0, none: 0 };
+    for (const g of guests) c[invitedTo(g)]++;
+    return c;
+  }, [guests]);
   const failedGuests = useMemo(() => guests.filter((g) => failedKinds(g).length > 0).length, [guests]);
 
   async function markSent(g: Guest, via: string) {
@@ -393,6 +405,11 @@ export function Desk() {
         <span>
           Shared <b>{n((g) => g.side === 'both')}</b>
         </span>
+        {(['trad', 'church', 'both'] as const).map((k) => (
+          <span key={k}>
+            {INVITED_LABEL[k]} <b>{invitedCounts[k]}</b>
+          </span>
+        ))}
         <span>
           Driver cards <b>{n((g) => g.driverCard && g.rsvp === 'yes')}</b> of {n((g) => g.driverCard)}
         </span>
@@ -430,6 +447,21 @@ export function Desk() {
                   <SelectItem value="both">Shared</SelectItem>
                 </SelectContent>
               </Select>
+              <Select value={invited} onValueChange={(v) => setInvited(v as Invited | 'any')}>
+                <SelectTrigger className="h-10 w-56" aria-label="Filter by invitation">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="any">All invitations ({guests.length})</SelectItem>
+                  {(['trad', 'church', 'both', 'none'] as const)
+                    .filter((k) => k !== 'none' || invitedCounts.none > 0)
+                    .map((k) => (
+                      <SelectItem key={k} value={k}>
+                        {INVITED_LABEL[k]} ({invitedCounts[k]})
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
               <Button className="h-10" onClick={() => setEditing(null)}>
                 <Plus /> Add guest
               </Button>
@@ -437,7 +469,7 @@ export function Desk() {
                 <Upload /> Import
               </Button>
               <Button asChild variant="outline" className="h-10 border-gold/40 bg-transparent text-gold">
-                <a href="/api/admin/export.csv">
+                <a href={invited === 'any' ? '/api/admin/export.csv' : `/api/admin/export.csv?invited=${invited}`}>
                   <Download /> Export
                 </a>
               </Button>

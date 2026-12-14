@@ -395,6 +395,29 @@ test('guests who haven’t replied are reminded to RSVP from the couple’s own 
   await expect(dialog).toContainText('reminded just now');
 });
 
+test('the desk shows who has the reception invitation only, the church only, or both', async ({ page }) => {
+  const t = Date.now().toString(36);
+  await addGuest(page.request, { name: `Reception Only ${t}`, phone: '08022230001', events: ['trad'] });
+  await addGuest(page.request, { name: `Church Only ${t}`, phone: '08022230002', events: ['church'] });
+  await addGuest(page.request, { name: `Both Events ${t}`, phone: '08022230003', events: ['trad', 'church'] });
+  await page.goto(`${PUBLIC}/admin`);
+  await page.getByLabel('Search guests').fill(t);
+  const filter = page.getByLabel('Filter by invitation');
+  for (const [option, shown] of [
+    [/^Church only/, 'Church Only'],
+    [/^Reception only/, 'Reception Only'],
+    [/^Church and reception/, 'Both Events'],
+  ] as const) {
+    await filter.click();
+    await page.getByRole('option', { name: option }).click();
+    // Each guest row has a "Select …" box; the activity feed also names them, so look at the rows.
+    await expect(page.getByRole('checkbox', { name: `Select ${shown} ${t}` })).toBeVisible();
+    for (const other of ['Reception Only', 'Church Only', 'Both Events'].filter((n) => n !== shown))
+      await expect(page.getByRole('checkbox', { name: `Select ${other} ${t}` })).toHaveCount(0);
+  }
+  await expect(page.getByRole('link', { name: 'Export' })).toHaveAttribute('href', '/api/admin/export.csv?invited=both');
+});
+
 test('the table plan shows who sits where and who is still to place, and seats a guest', async ({ page }) => {
   const t = Date.now().toString(36);
   await addGuest(page.request, { name: `Seated Guest ${t}`, phone: '08022220001', events: ['trad'], table: `T${t}` });
