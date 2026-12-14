@@ -290,6 +290,15 @@ Give ushers `/checkin` and the PIN. Green = welcome, amber = card already used, 
 
 Print the **Gate list** (`/admin/gate-list`, top of the desk) the night before: everyone invited to the reception, A to Z (titles ignored), with code, table, RSVP, driver card and a box to tick. It's the fallback if phones or the network fail.
 
+## Planner sign-ins (Edit website → Planner sign-ins)
+
+Each planner can have their own password for the invitation desk and the gate. Sarah and Damilare add them (name and
+password) while signed in with the main password; planners can't see or change this list. The activity feed then shows
+who did each thing ("by Busayo"; "by Main login" for the main password, "by Gate" for the gate PIN). Removing a planner
+signs them out within about 15 seconds. Only scrypt hashes of the passwords are stored. Planners can open the budget
+with its passcode but can't set or change the passcode. The main `ADMIN_PASSWORD` keeps working; once every planner has
+their own, change it so that only the couple knows it.
+
 ## Backups
 
 A copy of everything (guests, church invitations and RSVPs, wishes, WhatsApp messages, activity, enquiries, settings and the budget) is made on the first admin visit of each day and kept for 14 days in Firestore (`private/backup-*`). **Edit website → Backups** lists them and downloads any day's copy, or everything as it is now, as JSON. Downloads include the budget only while the budget is unlocked. Photos aren't included. Download one now and then to keep a copy off Firebase.

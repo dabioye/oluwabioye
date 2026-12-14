@@ -423,6 +423,41 @@ test('a copy of everything is kept each day and can be downloaded from Edit webs
   expect((await now.json()).guests.some((g: { name: string }) => g.name === 'Backup Check')).toBe(true);
 });
 
+test('the couple gives a planner their own sign-in, and the activity feed shows what the planner did', async ({ page, browser }) => {
+  const t = Date.now().toString(36);
+  const name = `Planner ${t}`;
+  const password = `pw-${t}-planner`;
+  await addGuest(page.request, { name: 'Planner Setup', phone: '08022220004' });
+  await page.goto(`${PUBLIC}/admin/site`);
+  await page.getByLabel('Planner’s name').fill(name);
+  await page.getByLabel('Their password (8+ characters)').fill(password);
+  await page.getByRole('button', { name: 'Add planner' }).click();
+  await expect(page.getByRole('list', { name: 'Planners' })).toContainText(name);
+
+  // The planner signs in on their own device with their own password.
+  const theirs = await browser.newContext();
+  const pl = await theirs.newPage();
+  await pl.goto(`${PUBLIC}/admin`);
+  await pl.getByLabel('Password').fill(password);
+  await pl.getByRole('button', { name: 'Sign in' }).click();
+  await expect(pl.getByText(`Signed in as ${name}`)).toBeVisible();
+  await addGuest(pl.request, { name: `Added by ${t}`, phone: '08022220005' }, false);
+  await pl.goto(`${PUBLIC}/admin/site`);
+  await expect(pl.getByText('Backups', { exact: true })).toBeVisible();
+  await expect(pl.getByText('Planner sign-ins')).toHaveCount(0);
+
+  await page.goto(`${PUBLIC}/admin`);
+  await expect(page.getByRole('listitem').filter({ hasText: `Added by ${t} added` })).toContainText(`by ${name}`);
+
+  // Removing them signs them out.
+  await page.goto(`${PUBLIC}/admin/site`);
+  await page.getByRole('button', { name: `Remove ${name}` }).click();
+  await expect(page.getByRole('list', { name: 'Planners' })).toHaveCount(0);
+  await pl.goto(`${PUBLIC}/admin`);
+  await expect(pl.getByLabel('Password')).toBeVisible({ timeout: 20_000 });
+  await theirs.close();
+});
+
 test('sending on WhatsApp from a phone opens the guest’s chat with the message, then shares the card', async ({ page, request }) => {
   const g = await addGuest(request, { name: 'Funke Bello', phone: '08066666666' });
   // Without WhatsApp Business, the desk opens WhatsApp itself. Stand-ins for WhatsApp and the share sheet record what would be sent.

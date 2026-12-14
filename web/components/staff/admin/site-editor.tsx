@@ -13,7 +13,7 @@ import type { StoryMoment } from '@/lib/config';
 import { longDate } from '@/lib/format';
 import { shrink } from '@/lib/image';
 import { NAME_FONTS } from '@/lib/invitation';
-import type { EmailStatus, SiteSettings, WhatsAppStatus } from '@/lib/types';
+import type { EmailStatus, Planner, SiteSettings, WhatsAppStatus } from '@/lib/types';
 import { StaffHeader, StaffPage } from '../staff-shell';
 
 async function upload(file: File) {
@@ -472,6 +472,7 @@ export function SiteEditor() {
             </fieldset>
           </Section>
 
+          <Planners />
           <Backups />
         </div>
       )}
@@ -483,6 +484,109 @@ export function SiteEditor() {
         </Button>
       </div>
     </StaffPage>
+  );
+}
+
+/** Planners' own sign-ins, so the activity feed shows who did what. Hidden from planners themselves. */
+function Planners() {
+  const [list, setList] = useState<Planner[] | null>(null);
+  const [hidden, setHidden] = useState(false);
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(
+    () =>
+      api<{ planners: Planner[] }>('/api/admin/planners').then(
+        (d) => setList(d.planners),
+        () => setHidden(true),
+      ),
+    [],
+  );
+  useEffect(() => {
+    load();
+  }, [load]);
+  if (hidden) return null;
+  return (
+    <Section
+      title="Planner sign-ins"
+      description="Give each planner their own password for the invitation desk and the gate. The activity feed then shows who did what, and removing a planner signs them out straight away. The main password keeps working as before."
+    >
+      {!list ? (
+        <p className="m-0 text-[0.85rem] text-ivory-dim">Checking sign-ins…</p>
+      ) : list.length === 0 ? (
+        <p className="m-0 text-[0.85rem] text-ivory-dim">No planner sign-ins yet.</p>
+      ) : (
+        <ul className="m-0 grid list-none gap-1 p-0 text-[0.9rem]" aria-label="Planners">
+          {list.map((p) => (
+            <li key={p.id} className="flex items-center justify-between gap-3 border-b border-hairline-soft py-1.5 last:border-0">
+              <span>
+                {p.name}
+                <small className="ml-2 text-ivory-dim">{p.lastAt ? `last signed in ${longDate(p.lastAt.slice(0, 10))}` : 'not signed in yet'}</small>
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={`Remove ${p.name}`}
+                onClick={async () => {
+                  try {
+                    await api(`/api/admin/planners/${p.id}`, { method: 'DELETE' });
+                    toast.success(`${p.name} can no longer sign in`);
+                    load();
+                  } catch (e) {
+                    toast.error(e instanceof ApiError ? e.message : 'Couldn’t remove. Check your connection.');
+                  }
+                }}
+              >
+                <Trash2 /> Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          try {
+            const p = await api<Planner>('/api/admin/planners', { body: { name, password } });
+            toast.success(`${p.name} can now sign in with their password`);
+            setName('');
+            setPassword('');
+            load();
+          } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Couldn’t add. Check your connection.');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <div className="grid gap-1.5">
+          <Label htmlFor="planner-name" className="text-[0.8rem] text-ivory-dim">
+            Planner’s name
+          </Label>
+          <Input id="planner-name" required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} className="bg-navy" />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="planner-password" className="text-[0.8rem] text-ivory-dim">
+            Their password (8+ characters)
+          </Label>
+          <Input
+            id="planner-password"
+            type="text"
+            autoComplete="off"
+            required
+            minLength={8}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="bg-navy"
+          />
+        </div>
+        <Button type="submit" disabled={busy} className="w-fit">
+          {busy ? <Loader2 className="animate-spin" /> : <Plus />} Add planner
+        </Button>
+      </form>
+    </Section>
   );
 }
 

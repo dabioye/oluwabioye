@@ -641,7 +641,10 @@ export function Desk() {
                 data.activity.slice(0, 40).map((a, i) => (
                   <li key={a.at + i} className="flex justify-between gap-3 border-b border-hairline-soft pb-2 last:border-0">
                     <span>{activityText(a)}</span>
-                    <small className="shrink-0 text-ivory-dim">{ago(a.at)}</small>
+                    <small className="shrink-0 text-right text-ivory-dim">
+                      {ago(a.at)}
+                      {a.by && <span className="block">by {a.by}</span>}
+                    </small>
                   </li>
                 ))
               ) : (
