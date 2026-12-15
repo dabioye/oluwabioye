@@ -176,6 +176,15 @@ const store = require('../src/store');
   assert.equal((await req('/api/admin/church')).status, 401);
   r = await req('/api/admin/export.csv', { headers: { cookie: admin } });
   assert((await r.text()).includes('Ade, Jnr'));
+  // The export can be just one kind of invitation: reception only, church only, or both.
+  const kindOf = t.events.includes('trad') ? (t.events.includes('church') ? 'both' : 'trad') : 'church';
+  for (const k of ['trad', 'church', 'both']) {
+    r = await req(`/api/admin/export.csv?invited=${k}`, { headers: { cookie: admin } });
+    assert.match(r.headers.get('content-disposition'), /guests-(reception-only|church-only|church-and-reception)\.csv/);
+    assert.equal((await r.text()).includes(t.code), k === kindOf, `only in the ${kindOf} export`);
+  }
+  r = await req('/api/admin/export.csv?invited=constructor', { headers: { cookie: admin } });
+  assert((await r.text()).includes(t.code), 'an unknown filter exports everyone');
   r = await req('/calendar/church.ics');
   assert((await r.text()).includes('DTSTART:20261217T090000Z'));
 

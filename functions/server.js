@@ -468,9 +468,14 @@ api.post('/import', wrap(async (req, res) => {
   }
   res.json({ added, skipped, whatsapp: whatsappResult, email: emailResult });
 }));
+// ?invited=trad|church|both keeps only guests with that invitation (reception only, church only, or both).
+const invitedTo = (g) => (g.events.includes('trad') ? (g.events.includes('church') ? 'both' : 'trad') : g.events.includes('church') ? 'church' : 'none');
+const INVITED_FILE = { trad: 'reception-only', church: 'church-only', both: 'church-and-reception', none: 'no-invitation' };
 api.get('/export.csv', wrap(async (req, res) => {
-  const all = await store.all();
-  res.type('text/csv').set('Content-Disposition', 'attachment; filename="traditional-guests.csv"').send(toCsv(all.map((g) => ({ ...g, link: inviteLink(g), events: g.events.join(' ') }))));
+  const want = Object.hasOwn(INVITED_FILE, String(req.query.invited)) ? String(req.query.invited) : '';
+  const all = (await store.all()).filter((g) => !want || invitedTo(g) === want);
+  const file = want ? `guests-${INVITED_FILE[want]}.csv` : 'traditional-guests.csv';
+  res.type('text/csv').set('Content-Disposition', `attachment; filename="${file}"`).send(toCsv(all.map((g) => ({ ...g, link: inviteLink(g), events: g.events.join(' ') }))));
 }));
 // Public church RSVPs (/rsvp), kept apart from the private invitations on the desk.
 api.get('/church', wrap(async (req, res) => res.json({ church: await store.publicRsvps() })));
