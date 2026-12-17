@@ -22,6 +22,7 @@ export function InvitationView() {
         links={[
           { href: '/', label: 'Home' },
           { href: '/our-story', label: 'Our Story' },
+          { href: '/programme.pdf', label: 'Programme', external: true },
           { href: '/gallery', label: 'Gallery' },
           { href: content.registryUrl || '#gifts', label: 'Gift Registry', external: !!content.registryUrl },
         ]}

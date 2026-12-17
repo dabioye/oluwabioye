@@ -104,6 +104,16 @@ test('a wish shows on the website only after the couple approves it', async ({ p
   await expect(page.locator('#wishes')).toContainText('Uncle Femi');
 });
 
+test('the wedding programme opens from the website', async ({ page }) => {
+  await skipIntro(page);
+  await page.goto(PUBLIC);
+  const link = page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Programme' });
+  await expect(link).toHaveAttribute('href', '/programme.pdf');
+  const pdf = await page.request.get(`${PUBLIC}/programme.pdf`);
+  expect(pdf.ok()).toBeTruthy();
+  expect((await pdf.body()).subarray(0, 4).toString()).toBe('%PDF');
+});
+
 test('the public build never ships traditional-wedding files', async () => {
   const dir = path.join(__dirname, '../../dist/public');
   expect(fs.existsSync(path.join(dir, 'img/invite-trad.jpg'))).toBe(false);

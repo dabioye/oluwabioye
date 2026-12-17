@@ -1,5 +1,5 @@
 'use client';
-import { BookOpen, CalendarPlus, Camera, Gift, MailCheck, MapPin } from 'lucide-react';
+import { BookOpen, CalendarPlus, Camera, Gift, MailCheck, MapPin, ScrollText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Countdown } from '@/components/wedding/countdown';
 import { EventDetails } from '@/components/wedding/event-details';
@@ -76,6 +76,7 @@ export function HomeView() {
     <>
       <SiteNav
         links={[
+          { href: '/programme.pdf', label: 'Programme', external: true },
           { href: '/invitation', label: 'Invitation' },
           ...(content.churchRsvp.open ? [{ href: '/rsvp', label: 'RSVP' }] : []),
           { href: '/our-story', label: 'Our Story' },
@@ -234,6 +235,7 @@ export function HomeView() {
       <SiteFooter />
       <Dock
         items={[
+          { href: '/programme.pdf', icon: ScrollText, label: 'Programme', external: true },
           content.churchRsvp.open && { href: '/rsvp', icon: MailCheck, label: 'RSVP' },
           { href: '/our-story', icon: BookOpen, label: 'Our story' },
           { href: '/gallery', icon: Camera, label: 'Gallery' },
