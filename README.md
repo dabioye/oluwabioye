@@ -168,7 +168,7 @@ Thank you for being part of our wedding celebrations. Your love, prayers, kind w
 
 With love,
 Sarah & Damilare
-#TheMakingOfOluwabioye
+#OluwAbioye
 ```
 
 Sample for `guest_name`: Tope Omidiji. Once it's approved, **Thank our guests** shows **Send all N from the Business number**: after a confirmation it sends each person once (one message per number, even if they're on both lists), marks them thanked on both lists, and lists any that failed so you can send those from your own WhatsApp.

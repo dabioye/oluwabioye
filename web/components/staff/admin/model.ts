@@ -153,7 +153,7 @@ export type ThankGroup = keyof typeof THANK_GROUPS;
 export const THANK_YOU = [
   'Dear {name},',
   'Thank you for being part of our wedding celebrations. Your love, prayers, kind wishes and support mean so much to us, and we are truly grateful.',
-  'With love,\nSarah & Damilare\n#TheMakingOfOluwabioye',
+  'With love,\nSarah & Damilare\n#OluwAbioye',
 ].join('\n\n');
 export const thankMessage = (p: { name: string }, text = THANK_YOU) => text.replaceAll('{name}', p.name);
 
