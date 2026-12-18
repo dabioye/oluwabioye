@@ -396,12 +396,10 @@ test('guests who haven’t replied are reminded to RSVP from the couple’s own 
   await expect(dialog).toContainText('reminded just now');
 });
 
-test('guests who came are thanked from the couple’s own WhatsApp, one at a time, and not twice', async ({ page, request }) => {
+test('after the wedding, everyone on the guest list is thanked from the couple’s own WhatsApp, one at a time, and not twice', async ({ page }) => {
   const t = Date.now().toString(36);
-  // A leading digit puts this guest first in the list, whatever other tests added.
-  const g = await addGuest(page.request, { name: `0 Thanks ${t}`, phone: '0803 777 0002', events: ['trad'] });
-  await request.post(`${PUBLIC}/api/login`, { data: { kind: 'checkin', password: '4321' } });
-  expect((await request.post(`${PUBLIC}/api/checkin`, { data: { code: g.code } })).ok()).toBeTruthy();
+  // A leading digit puts this guest first in the list, whatever other tests added. No reply, not checked in.
+  const g = await addGuest(page.request, { name: `0 0 Thanks ${t}`, phone: '0803 777 0002', events: ['trad'] });
   await page.addInitScript(() => {
     const w = window as unknown as { opened: string[] };
     w.opened = [];
@@ -409,25 +407,26 @@ test('guests who came are thanked from the couple’s own WhatsApp, one at a tim
   });
 
   await page.goto(`${PUBLIC}/admin`);
-  await expect(page.getByText(/guests? came on the day/)).toBeVisible();
-  await page.getByRole('button', { name: 'Thank them for coming' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Thank guests for coming' });
-  await expect(dialog).toContainText(`0 Thanks ${t}`);
-  await expect(dialog).toContainText('checked in at the gate');
+  await expect(page.getByText(/Thank-yous: \d+ of \d+ guests? thanked/)).toBeVisible();
+  await page.getByRole('button', { name: 'Thank our guests' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Thank our guests' });
+  await expect(dialog.getByRole('combobox', { name: 'Who to thank' })).toContainText('Everyone on the guest list');
+  await expect(dialog).toContainText(`0 0 Thanks ${t}`);
+  await expect(dialog).toContainText('no reply');
   await dialog.getByRole('button', { name: 'Open WhatsApp' }).click();
-  await expect(dialog).not.toContainText(`0 Thanks ${t}`);
+  await expect(dialog).not.toContainText(`0 0 Thanks ${t}`);
   const opened = await page.evaluate(() => (window as unknown as { opened: string[] }).opened);
   expect(decodeURIComponent(opened[0])).toMatch(
-    new RegExp(`^https://wa\\.me/2348037770002\\?text=Dear 0 Thanks ${t},[\\s\\S]*Thank you so much for celebrating with us`),
+    new RegExp(`^https://wa\\.me/2348037770002\\?text=Dear 0 0 Thanks ${t},[\\s\\S]*Thank you for being part of our wedding celebrations`),
   );
   await page.keyboard.press('Escape');
-  await expect(page.getByText(`Thanked 0 Thanks ${t} for coming`)).toBeVisible();
+  await expect(page.getByText(`Thanked 0 0 Thanks ${t}`)).toBeVisible();
 
   // Already thanked: skipped next time unless asked for.
-  await page.getByRole('button', { name: 'Thank them for coming' }).click();
-  await expect(dialog).not.toContainText(`0 Thanks ${t}`);
+  await page.getByRole('button', { name: 'Thank our guests' }).click();
+  await expect(dialog).not.toContainText(`0 0 Thanks ${t}`);
   await dialog.getByRole('switch', { name: 'Skip guests already thanked' }).click();
-  await expect(dialog).toContainText(`0 Thanks ${t}`);
+  await expect(dialog).toContainText(`0 0 Thanks ${t}`);
   await expect(dialog).toContainText('thanked just now');
 });
 

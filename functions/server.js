@@ -403,8 +403,8 @@ api.post('/guests/:id/nudged', wrap(async (req, res) => {
   const g = await guestOr404(req, res); if (!g) return;
   res.json(await publicGuest(await store.setWa(g.id, { nudgedAt: new Date().toISOString(), nudges: (g.nudges || 0) + 1 }, 'nudged', '')));
 }));
-// A thank-you to a guest who came, sent from the couple's own WhatsApp after the day; recorded so it isn't sent
-// twice. `thanked: false` clears it.
+// A thank-you after the wedding, sent from the couple's own WhatsApp; recorded so it isn't sent twice.
+// `thanked: false` clears it.
 api.post('/guests/:id/thanked', wrap(async (req, res) => {
   const g = await guestOr404(req, res); if (!g) return;
   const undo = req.body.thanked === false;

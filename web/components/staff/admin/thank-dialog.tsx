@@ -5,13 +5,14 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { SteadyText } from '@/components/ui/steady-text';
 import { api } from '@/lib/api';
 import { ago } from '@/lib/format';
 import type { Guest } from '@/lib/types';
-import { cameOnTheDay, saidYesNotCheckedIn, THANK_YOU, thankMessage, waNumber } from './model';
+import { canThank, THANK_GROUPS, THANK_YOU, thankMessage, type ThankGroup, waNumber } from './model';
 
 const SAVED = 'oluwabioye.thankYou';
 const savedText = () => {
@@ -23,17 +24,15 @@ const savedText = () => {
 };
 
 /**
- * Thanks the guests who came, one at a time from the couple's own WhatsApp (free, and from a number they know):
+ * Thanks the guests after the wedding, one at a time from the couple's own WhatsApp (free, and from a number they know):
  * each guest's chat opens with the thank-you ready, and they're marked as thanked so no one gets it twice.
  */
 export function ThankDialog({ guests, onClose, onChanged }: { guests: Guest[]; onClose: () => void; onChanged: () => void }) {
   // The guest list as it was when the dialog opened, so thanking someone doesn't reshuffle it.
   const [initial] = useState(() => [...guests].sort((a, b) => a.name.localeCompare(b.name)));
-  const came = useMemo(() => initial.filter(cameOnTheDay), [initial]);
-  const yesOnly = useMemo(() => initial.filter(saidYesNotCheckedIn), [initial]);
-  const [withYes, setWithYes] = useState(false);
+  const [group, setGroup] = useState<ThankGroup>('everyone');
   const [skipThanked, setSkipThanked] = useState(true);
-  const pool = useMemo(() => (withYes ? [...came, ...yesOnly] : came), [came, yesOnly, withYes]);
+  const pool = useMemo(() => initial.filter((g) => canThank(g, group)), [initial, group]);
   const queue = useMemo(() => pool.filter((g) => !skipThanked || !g.thankedAt), [pool, skipThanked]);
   const [done, setDone] = useState<Set<string>>(new Set());
   const left = queue.filter((g) => !done.has(g.id));
@@ -67,7 +66,7 @@ export function ThankDialog({ guests, onClose, onChanged }: { guests: Guest[]; o
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Thank guests for coming</DialogTitle>
+          <DialogTitle>Thank our guests</DialogTitle>
           <DialogDescription>
             Each guest’s chat opens on your WhatsApp with the thank-you ready; press send there, then come back for the next. It’s free, and it comes from a
             number they know.
@@ -85,12 +84,21 @@ export function ThankDialog({ guests, onClose, onChanged }: { guests: Guest[]; o
         </div>
 
         <div className="grid gap-2 text-[0.85rem]">
-          <label className="flex cursor-pointer items-center justify-between gap-3">
-            <span>
-              Also guests who said yes but weren’t checked in at the gate <span className="text-ivory-dim">({yesOnly.length})</span>
-            </span>
-            <Switch checked={withYes} onCheckedChange={setWithYes} aria-label="Also guests who said yes but weren’t checked in" />
-          </label>
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="thank-group">Who to thank</Label>
+            <Select value={group} onValueChange={(v) => setGroup(v as ThankGroup)}>
+              <SelectTrigger id="thank-group" className="w-auto min-w-[16rem]" aria-label="Who to thank">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(THANK_GROUPS) as ThankGroup[]).map((k) => (
+                  <SelectItem key={k} value={k}>
+                    {THANK_GROUPS[k].label} ({initial.filter((g) => canThank(g, k)).length})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <label className="flex cursor-pointer items-center justify-between gap-3">
             <span>
               Skip guests already thanked <span className="text-ivory-dim">({pool.filter((x) => x.thankedAt).length})</span>
@@ -108,14 +116,14 @@ export function ThankDialog({ guests, onClose, onChanged }: { guests: Guest[]; o
               <b className="font-medium text-ivory">{g.name}</b>
               <small className="block text-ivory-dim">
                 <SteadyText text={g.phone} />
-                {g.checkedInAt ? ' · checked in at the gate' : ' · said yes, not checked in'}
+                {g.rsvp === 'yes' ? ' · said yes' : g.rsvp === 'no' ? ' · declined' : ' · no reply'}
                 {g.thankedAt ? ` · thanked ${ago(g.thankedAt)}` : ''}
               </small>
             </p>
           </div>
         ) : (
           <p className="m-0 rounded-md border border-hairline-soft p-4 text-center text-ivory-dim">
-            {total ? `All ${total} thanked.` : pool.length ? 'Everyone here has been thanked already.' : 'No one with a WhatsApp number to thank yet.'}
+            {total ? `All ${total} done.` : pool.length ? 'Everyone here is done already.' : 'No one in this group has a WhatsApp number.'}
           </p>
         )}
 

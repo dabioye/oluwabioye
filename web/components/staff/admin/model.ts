@@ -70,7 +70,7 @@ export function activityText(a: Activity) {
     wafailed: `WhatsApp invite to ${a.name} failed${a.extra ? `: ${a.extra}` : ''}`,
     church: `${a.name} replied to the church RSVP (${a.extra})`,
     nudged: `Reminded ${a.name} to RSVP`,
-    thanked: `Thanked ${a.name} for coming`,
+    thanked: `Thanked ${a.name}`,
     planner: `Planner sign-in for ${a.name} ${a.extra}`,
   };
   return t[a.type] || a.type;
@@ -89,15 +89,22 @@ export const WA_TAG = {
 export const needsNudge = (g: Guest) =>
   g.events.includes('trad') && g.rsvp === 'pending' && !g.checkedInAt && !!(g.sentAt || g.cardDelivered) && !!waNumber(g.phone);
 
-/** Came on the day (checked in at the gate) and reachable on WhatsApp: the thank-you. */
-export const cameOnTheDay = (g: Guest) => !!g.checkedInAt && !!waNumber(g.phone);
-/** Said yes and reachable on WhatsApp, but wasn't checked in at the gate (they may still have come). */
-export const saidYesNotCheckedIn = (g: Guest) => !g.checkedInAt && g.rsvp === 'yes' && g.events.includes('trad') && !!waNumber(g.phone);
+/** Who to thank after the day, and who is in each group. Everyone needs a WhatsApp number. */
+export const THANK_GROUPS = {
+  everyone: { label: 'Everyone on the guest list', test: () => true },
+  notDeclined: { label: 'Everyone who didn’t decline', test: (g: Guest) => g.rsvp !== 'no' },
+  yes: { label: 'Guests who said yes', test: (g: Guest) => g.rsvp === 'yes' || !!g.checkedInAt },
+} as const;
+export type ThankGroup = keyof typeof THANK_GROUPS;
+export const canThank = (g: Guest, group: ThankGroup = 'everyone') => !!waNumber(g.phone) && THANK_GROUPS[group].test(g);
 
-/** The thank-you everyone gets, as written on the desk; {name} becomes each guest's name. */
+/**
+ * The thank-you everyone gets, as written on the desk; {name} becomes each guest's name. It doesn't assume the
+ * guest came, so it suits everyone on the list.
+ */
 export const THANK_YOU = [
   'Dear {name},',
-  'Thank you so much for celebrating with us at our wedding. Having you there made the day even more special, and we are truly grateful for your love, prayers and support.',
+  'Thank you for being part of our wedding celebrations. Your love, prayers, kind wishes and support mean so much to us, and we are truly grateful.',
   'With love,\nSarah & Damilare\n#TheMakingOfOluwabioye',
 ].join('\n\n');
 export const thankMessage = (g: Guest, text = THANK_YOU) => text.replaceAll('{name}', g.name);
