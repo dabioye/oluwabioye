@@ -157,6 +157,8 @@ export type ChurchCard = {
   waMessageId?: string;
   waStatus?: 'accepted' | 'sent' | 'delivered' | 'read' | 'failed';
   waError?: string;
+  /** When the couple thanked them after the wedding, from their own WhatsApp. */
+  thankedAt?: string | null;
 };
 export type ChurchCardArt = { art: string; nameSlot: { top: number; maxSize: number; wrapAt?: number; fit?: number }; ink: string };
 

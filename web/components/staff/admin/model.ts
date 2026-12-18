@@ -1,6 +1,6 @@
 import { cfg } from '@/lib/config';
 import { longDate, weekday } from '@/lib/format';
-import type { Activity, Guest } from '@/lib/types';
+import type { Activity, ChurchCard, Guest } from '@/lib/types';
 
 export type Stage = 'all' | 'new' | 'sent' | 'opened' | 'yes' | 'no' | 'in';
 
@@ -89,25 +89,59 @@ export const WA_TAG = {
 export const needsNudge = (g: Guest) =>
   g.events.includes('trad') && g.rsvp === 'pending' && !g.checkedInAt && !!(g.sentAt || g.cardDelivered) && !!waNumber(g.phone);
 
-/** Who to thank after the day, and who is in each group. Everyone needs a WhatsApp number. */
+/**
+ * One person to thank after the wedding, from the guest list, the church invitations or both: the same WhatsApp
+ * number on both lists is one person, thanked once, and marked as thanked on each.
+ */
+export type ThankPerson = {
+  key: string;
+  name: string;
+  phone: string;
+  lists: ('guests' | 'church')[];
+  rsvp?: Guest['rsvp'];
+  thankedAt: string;
+  records: { kind: 'guest' | 'church'; id: string }[];
+};
+
+/** Everyone on both lists with a WhatsApp number, A to Z, one entry per number. */
+export function thankList(guests: Guest[], cards: ChurchCard[]): ThankPerson[] {
+  const byNumber = new Map<string, ThankPerson>();
+  const add = (kind: 'guest' | 'church', x: { id: string; name: string; phone: string; thankedAt?: string | null }, rsvp?: Guest['rsvp']) => {
+    const key = waNumber(x.phone);
+    if (key.length < 10) return;
+    const list = kind === 'guest' ? 'guests' : 'church';
+    const p = byNumber.get(key);
+    if (!p)
+      return void byNumber.set(key, { key, name: x.name, phone: x.phone, lists: [list], rsvp, thankedAt: x.thankedAt || '', records: [{ kind, id: x.id }] });
+    if (!p.lists.includes(list)) p.lists.push(list);
+    p.rsvp ??= rsvp;
+    p.thankedAt ||= x.thankedAt || '';
+    p.records.push({ kind, id: x.id });
+  };
+  for (const g of guests) add('guest', g, g.rsvp);
+  for (const c of cards) add('church', c);
+  return [...byNumber.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Who to thank: both lists, either one, or the guests who said yes. */
 export const THANK_GROUPS = {
-  everyone: { label: 'Everyone on the guest list', test: () => true },
-  notDeclined: { label: 'Everyone who didn’t decline', test: (g: Guest) => g.rsvp !== 'no' },
-  yes: { label: 'Guests who said yes', test: (g: Guest) => g.rsvp === 'yes' || !!g.checkedInAt },
+  both: { label: 'Everyone on both lists', test: () => true },
+  guests: { label: 'Guest list only', test: (p: ThankPerson) => p.lists.includes('guests') },
+  church: { label: 'Church invitations only', test: (p: ThankPerson) => p.lists.includes('church') },
+  yes: { label: 'Guests who said yes', test: (p: ThankPerson) => p.rsvp === 'yes' },
 } as const;
 export type ThankGroup = keyof typeof THANK_GROUPS;
-export const canThank = (g: Guest, group: ThankGroup = 'everyone') => !!waNumber(g.phone) && THANK_GROUPS[group].test(g);
 
 /**
- * The thank-you everyone gets, as written on the desk; {name} becomes each guest's name. It doesn't assume the
- * guest came, so it suits everyone on the list.
+ * The thank-you everyone gets, as written on the desk; {name} becomes each person's name. It doesn't assume they
+ * came, so it suits everyone on both lists.
  */
 export const THANK_YOU = [
   'Dear {name},',
   'Thank you for being part of our wedding celebrations. Your love, prayers, kind wishes and support mean so much to us, and we are truly grateful.',
   'With love,\nSarah & Damilare\n#TheMakingOfOluwabioye',
 ].join('\n\n');
-export const thankMessage = (g: Guest, text = THANK_YOU) => text.replaceAll('{name}', g.name);
+export const thankMessage = (p: { name: string }, text = THANK_YOU) => text.replaceAll('{name}', p.name);
 
 /** The RSVP reminder, sent from the couple's own WhatsApp. After the RSVP date it asks for a reply as soon as they can. */
 export function nudgeMessage(g: Guest, today = new Date().toISOString().slice(0, 10)) {

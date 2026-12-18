@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Heart, MessageCircle, SkipForward } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -11,8 +11,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { SteadyText } from '@/components/ui/steady-text';
 import { api } from '@/lib/api';
 import { ago } from '@/lib/format';
-import type { Guest } from '@/lib/types';
-import { canThank, THANK_GROUPS, THANK_YOU, thankMessage, type ThankGroup, waNumber } from './model';
+import type { ChurchCard, Guest } from '@/lib/types';
+import { THANK_GROUPS, THANK_YOU, thankList, thankMessage, type ThankGroup, type ThankPerson, waNumber } from './model';
 
 const SAVED = 'oluwabioye.thankYou';
 const savedText = () => {
@@ -24,19 +24,33 @@ const savedText = () => {
 };
 
 /**
- * Thanks the guests after the wedding, one at a time from the couple's own WhatsApp (free, and from a number they know):
- * each guest's chat opens with the thank-you ready, and they're marked as thanked so no one gets it twice.
+ * Thanks everyone on both lists (the guest list and the church invitations) after the wedding, one at a time from
+ * the couple's own WhatsApp (free, and from a number they know): each chat opens with the thank-you ready, and
+ * they're marked as thanked on each list they're on, so no one gets it twice.
  */
 export function ThankDialog({ guests, onClose, onChanged }: { guests: Guest[]; onClose: () => void; onChanged: () => void }) {
-  // The guest list as it was when the dialog opened, so thanking someone doesn't reshuffle it.
-  const [initial] = useState(() => [...guests].sort((a, b) => a.name.localeCompare(b.name)));
-  const [group, setGroup] = useState<ThankGroup>('everyone');
+  // Both lists as they were when the dialog opened, so thanking someone doesn't reshuffle them.
+  const [initialGuests] = useState(guests);
+  const [cards, setCards] = useState<ChurchCard[] | null>(null);
+  useEffect(() => {
+    api<{ cards: ChurchCard[] }>('/api/admin/church-cards').then(
+      (d) => setCards(d.cards),
+      (e) => {
+        toast.error(`Couldn’t load the church invitations: ${e instanceof Error ? e.message : e}`);
+        setCards([]);
+      },
+    );
+  }, []);
+  const people = useMemo(() => (cards ? thankList(initialGuests, cards) : []), [initialGuests, cards]);
+  // Church invitations to a group chat have no number, so they're thanked in the group instead.
+  const noNumber = useMemo(() => (cards ?? []).filter((c) => waNumber(c.phone).length < 10).length, [cards]);
+  const [group, setGroup] = useState<ThankGroup>('both');
   const [skipThanked, setSkipThanked] = useState(true);
-  const pool = useMemo(() => initial.filter((g) => canThank(g, group)), [initial, group]);
-  const queue = useMemo(() => pool.filter((g) => !skipThanked || !g.thankedAt), [pool, skipThanked]);
+  const pool = useMemo(() => people.filter((p) => THANK_GROUPS[group].test(p)), [people, group]);
+  const queue = useMemo(() => pool.filter((p) => !skipThanked || !p.thankedAt), [pool, skipThanked]);
   const [done, setDone] = useState<Set<string>>(new Set());
-  const left = queue.filter((g) => !done.has(g.id));
-  const g = left[0];
+  const left = queue.filter((p) => !done.has(p.key));
+  const g: ThankPerson | undefined = left[0];
   const [text, setText] = useState(savedText);
 
   function edit(value: string) {
@@ -50,10 +64,13 @@ export function ThankDialog({ guests, onClose, onChanged }: { guests: Guest[]; o
 
   async function send() {
     if (!g) return;
-    window.open(`https://wa.me/${waNumber(g.phone)}?text=${encodeURIComponent(thankMessage(g, text))}`, '_blank', 'noopener');
-    setDone((d) => new Set(d).add(g.id));
+    window.open(`https://wa.me/${g.key}?text=${encodeURIComponent(thankMessage(g, text))}`, '_blank', 'noopener');
+    setDone((d) => new Set(d).add(g.key));
     try {
-      await api(`/api/admin/guests/${g.id}/thanked`, { body: {} });
+      for (const r of g.records)
+        await (r.kind === 'guest'
+          ? api(`/api/admin/guests/${r.id}/thanked`, { body: {} })
+          : api(`/api/admin/church-cards/${r.id}`, { method: 'PATCH', body: { thanked: true } }));
       onChanged();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Couldn’t mark them as thanked');
@@ -68,8 +85,8 @@ export function ThankDialog({ guests, onClose, onChanged }: { guests: Guest[]; o
         <DialogHeader>
           <DialogTitle>Thank our guests</DialogTitle>
           <DialogDescription>
-            Each guest’s chat opens on your WhatsApp with the thank-you ready; press send there, then come back for the next. It’s free, and it comes from a
-            number they know.
+            Everyone on the guest list and the church invitations, once each. Each chat opens on your WhatsApp with the thank-you ready; press send there, then
+            come back for the next. It’s free, and it comes from a number they know.
           </DialogDescription>
         </DialogHeader>
 
@@ -93,7 +110,7 @@ export function ThankDialog({ guests, onClose, onChanged }: { guests: Guest[]; o
               <SelectContent>
                 {(Object.keys(THANK_GROUPS) as ThankGroup[]).map((k) => (
                   <SelectItem key={k} value={k}>
-                    {THANK_GROUPS[k].label} ({initial.filter((g) => canThank(g, k)).length})
+                    {THANK_GROUPS[k].label} ({people.filter((p) => THANK_GROUPS[k].test(p)).length})
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -101,13 +118,20 @@ export function ThankDialog({ guests, onClose, onChanged }: { guests: Guest[]; o
           </div>
           <label className="flex cursor-pointer items-center justify-between gap-3">
             <span>
-              Skip guests already thanked <span className="text-ivory-dim">({pool.filter((x) => x.thankedAt).length})</span>
+              Skip people already thanked <span className="text-ivory-dim">({pool.filter((x) => x.thankedAt).length})</span>
             </span>
-            <Switch checked={skipThanked} onCheckedChange={setSkipThanked} aria-label="Skip guests already thanked" />
+            <Switch checked={skipThanked} onCheckedChange={setSkipThanked} aria-label="Skip people already thanked" />
           </label>
+          {noNumber > 0 && group !== 'guests' && group !== 'yes' && (
+            <p className="m-0 text-[0.8rem] text-ivory-dim">
+              {noNumber} church {noNumber === 1 ? 'invitation has' : 'invitations have'} no number (group chats), so thank them in the group.
+            </p>
+          )}
         </div>
 
-        {g ? (
+        {!cards ? (
+          <p className="m-0 rounded-md border border-hairline-soft p-4 text-center text-ivory-dim">Loading both lists…</p>
+        ) : g ? (
           <div className="grid gap-1 rounded-md border border-hairline-soft p-3" aria-live="polite">
             <p className="m-0 text-[0.75rem] tracking-[0.12em] text-ivory-dim uppercase">
               {position} of {total}
@@ -116,21 +140,22 @@ export function ThankDialog({ guests, onClose, onChanged }: { guests: Guest[]; o
               <b className="font-medium text-ivory">{g.name}</b>
               <small className="block text-ivory-dim">
                 <SteadyText text={g.phone} />
-                {g.rsvp === 'yes' ? ' · said yes' : g.rsvp === 'no' ? ' · declined' : ' · no reply'}
+                {g.lists.length > 1 ? ' · on both lists' : g.lists[0] === 'church' ? ' · church invitation' : ' · guest list'}
+                {g.rsvp === 'yes' ? ', said yes' : g.rsvp === 'no' ? ', declined' : ''}
                 {g.thankedAt ? ` · thanked ${ago(g.thankedAt)}` : ''}
               </small>
             </p>
           </div>
         ) : (
           <p className="m-0 rounded-md border border-hairline-soft p-4 text-center text-ivory-dim">
-            {total ? `All ${total} done.` : pool.length ? 'Everyone here is done already.' : 'No one in this group has a WhatsApp number.'}
+            {total ? `All ${total} done.` : pool.length ? 'Everyone here has been thanked already.' : 'No one in this group has a WhatsApp number.'}
           </p>
         )}
 
         <DialogFooter className="gap-2">
           {g ? (
             <>
-              <Button variant="outline" onClick={() => setDone((d) => new Set(d).add(g.id))}>
+              <Button variant="outline" onClick={() => setDone((d) => new Set(d).add(g.key))}>
                 <SkipForward /> Skip
               </Button>
               <Button onClick={send} disabled={!text.trim()} className="bg-[#1f7a4d] text-white hover:bg-[#25915b]">

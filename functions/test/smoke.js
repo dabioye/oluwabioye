@@ -757,6 +757,12 @@ const store = require('../src/store');
   const thankFeed = await (await req('/api/admin/guests', { headers: { cookie: admin } })).json();
   assert(thankFeed.activity.some((x) => x.type === 'thanked' && x.name === 'Thank Me'));
   await req(`/api/admin/guests/${thank.id}`, { method: 'DELETE', headers: { cookie: admin } });
+  // Church invitations are thanked too, from the same dialog.
+  const [thankCard] = (await (await req('/api/admin/church-cards', json('POST', { name: 'Thank Church', phone: '08012345672' }, admin))).json()).cards;
+  const thankedCard = await (await req(`/api/admin/church-cards/${thankCard.id}`, json('PATCH', { thanked: true }, admin))).json();
+  assert(thankedCard.thankedAt, 'church thank-you recorded');
+  assert.equal((await (await req(`/api/admin/church-cards/${thankCard.id}`, json('PATCH', { thanked: false }, admin))).json()).thankedAt, null);
+  await req(`/api/admin/church-cards/${thankCard.id}`, { method: 'DELETE', headers: { cookie: admin } });
 
   // Backups: today's copy is made by the first admin request, and kept; downloads leave the budget out
   // unless the budget is unlocked.

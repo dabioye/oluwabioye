@@ -49,6 +49,8 @@ async function update(id, input) {
   if ('name' in input) next.name = str(input.name, 80).replace(/\s+/g, ' ') || c.name;
   if ('phone' in input) next.phone = str(input.phone, 30);
   if ('sent' in input) next.sentAt = input.sent ? c.sentAt || new Date().toISOString() : null;
+  // The thank-you after the wedding, sent from the couple's own WhatsApp: `thanked: false` clears it.
+  if ('thanked' in input) next.thankedAt = input.thanked ? c.thankedAt || new Date().toISOString() : null;
   return store.saveBudgetItem(next, COL);
 }
 const remove = (id) => store.removeBudgetItem(id, COL);

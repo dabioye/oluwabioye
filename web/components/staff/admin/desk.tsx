@@ -19,7 +19,7 @@ import { GuestDialog } from './guest-dialog';
 import { ImportDialog } from './import-dialog';
 import { SendCardDialog } from './send-card-dialog';
 import { WhatsAppSendDialog } from './whatsapp-send-dialog';
-import { activityText, canThank, CHANNEL_LABEL, needsNudge, PILL, sendHref, whatsAppHref, type Stage, STAGES, stageOf, WA_TAG } from './model';
+import { activityText, CHANNEL_LABEL, needsNudge, PILL, sendHref, whatsAppHref, type Stage, STAGES, stageOf, WA_TAG } from './model';
 import { NudgeDialog } from './nudge-dialog';
 import { ThankDialog } from './thank-dialog';
 import { SteadyText } from '@/components/ui/steady-text';
@@ -245,9 +245,6 @@ export function Desk() {
   }, [guests]);
   // Guests who were sent their invitation but haven't replied: the RSVP reminder.
   const toNudge = useMemo(() => guests.filter(needsNudge).sort((a, b) => a.name.localeCompare(b.name)), [guests]);
-  // After the day: everyone on the guest list who can be thanked on WhatsApp.
-  const toThank = useMemo(() => guests.filter((g) => canThank(g)), [guests]);
-  const thanked = toThank.filter((g) => g.thankedAt).length;
   const invitedCounts = useMemo(() => {
     const c: Record<Invited, number> = { trad: 0, church: 0, both: 0, none: 0 };
     for (const g of guests) c[invitedTo(g)]++;
@@ -553,11 +550,9 @@ export function Desk() {
                 </Button>
               </div>
             )}
-            {!countingDown && toThank.length > 0 && (
+            {!countingDown && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-gold/10 px-3 py-2.5 text-[0.85rem]">
-                <span>
-                  Thank-yous: {thanked} of {toThank.length} {toThank.length === 1 ? 'guest' : 'guests'} thanked
-                </span>
+                <span>After the wedding: say thank you to everyone on both guest lists, from your own WhatsApp</span>
                 <Button size="sm" variant="outline" className="border-gold/60 bg-transparent text-gold" onClick={() => setThanking(true)}>
                   <Heart /> Thank our guests
                 </Button>
