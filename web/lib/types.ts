@@ -106,6 +106,8 @@ export type Guest = {
   /** Reminders to RSVP sent from the couple's own WhatsApp: the last one, and how many. */
   nudgedAt?: string;
   nudges?: number;
+  /** When the couple thanked them for coming, from their own WhatsApp. */
+  thankedAt?: string | null;
 };
 
 /** GET /api/admin/whatsapp: whether invitations can go out through WhatsApp Business. */
@@ -155,6 +157,8 @@ export type ChurchCard = {
   waMessageId?: string;
   waStatus?: 'accepted' | 'sent' | 'delivered' | 'read' | 'failed';
   waError?: string;
+  /** When the couple thanked them after the wedding, from their own WhatsApp. */
+  thankedAt?: string | null;
 };
 export type ChurchCardArt = { art: string; nameSlot: { top: number; maxSize: number; wrapAt?: number; fit?: number }; ink: string };
 

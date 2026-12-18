@@ -4,6 +4,7 @@ import path from 'node:path';
 import { chromium, devices, expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import QRCode from 'qrcode';
 import sharp from 'sharp';
+import { cfg } from '../../lib/config';
 import { INVITE, META, PUBLIC } from '../../playwright.config';
 
 // Skip the wax-seal envelope unless a test is about it.
@@ -395,6 +396,58 @@ test('guests who haven’t replied are reminded to RSVP from the couple’s own 
   await expect(dialog).toContainText('reminded just now');
 });
 
+test('after the wedding, everyone on both guest lists is thanked once from the couple’s own WhatsApp, and not twice', async ({ page }) => {
+  const t = Date.now().toString(36);
+  // Leading "0 0" puts these first in the list, whatever other tests added. The guest is on both lists (same number).
+  await addGuest(page.request, { name: `0 0 Thanks ${t}`, phone: '0803 777 0002', events: ['trad'] });
+  const added = await page.request.post(`${PUBLIC}/api/admin/church-cards`, {
+    data: {
+      cards: [
+        { name: `0 0 Thanks ${t} (church)`, phone: '+234 803 777 0002' },
+        { name: `0 0 Church ${t}`, phone: '0803 777 0003' },
+      ],
+    },
+  });
+  expect(added.ok()).toBeTruthy();
+  const cards = (await added.json()).cards as { id: string; name: string }[];
+  await page.addInitScript(() => {
+    const w = window as unknown as { opened: string[] };
+    w.opened = [];
+    window.open = (url?: string | URL) => (w.opened.push(String(url)), null);
+  });
+
+  await page.goto(`${PUBLIC}/admin`);
+  await expect(page.getByText('say thank you to everyone on both guest lists')).toBeVisible();
+  await page.getByRole('button', { name: 'Thank our guests' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Thank our guests' });
+  await expect(dialog.getByRole('combobox', { name: 'Who to thank' })).toContainText('Everyone on both lists');
+  // The church invitation to the guest's own number isn't a second person.
+  await expect(dialog).toContainText(`0 0 Church ${t}`);
+  await expect(dialog).toContainText('church invitation');
+  await dialog.getByRole('button', { name: 'Open WhatsApp' }).click();
+  await expect(dialog).toContainText(`0 0 Thanks ${t}`);
+  await expect(dialog).toContainText('on both lists');
+  await dialog.getByRole('button', { name: 'Open WhatsApp' }).click();
+  await expect(dialog).not.toContainText(`0 0 Thanks ${t}`);
+  const opened = await page.evaluate(() => (window as unknown as { opened: string[] }).opened);
+  expect(decodeURIComponent(opened[0])).toMatch(
+    new RegExp(`^https://wa\\.me/2348037770003\\?text=Dear 0 0 Church ${t},[\\s\\S]*Thank you for being part of our wedding celebrations`),
+  );
+  expect(decodeURIComponent(opened[1])).toMatch(new RegExp(`^https://wa\\.me/2348037770002\\?text=Dear 0 0 Thanks ${t},`));
+  expect(opened).toHaveLength(2);
+  await page.keyboard.press('Escape');
+  await expect(page.getByText(`Thanked 0 0 Thanks ${t}`)).toBeVisible();
+  const church = (await (await page.request.get(`${PUBLIC}/api/admin/church-cards`)).json()).cards as { id: string; thankedAt?: string }[];
+  for (const c of cards) expect(church.find((x) => x.id === c.id)?.thankedAt, 'marked as thanked on the church list too').toBeTruthy();
+
+  // Already thanked: skipped next time unless asked for.
+  await page.getByRole('button', { name: 'Thank our guests' }).click();
+  await expect(dialog).not.toContainText(`0 0 Church ${t}`);
+  await dialog.getByRole('switch', { name: 'Skip people already thanked' }).click();
+  await expect(dialog).toContainText(`0 0 Church ${t}`);
+  await expect(dialog).toContainText('thanked just now');
+});
+
 test('the desk shows who has the reception invitation only, the church only, or both', async ({ page }) => {
   const t = Date.now().toString(36);
   await addGuest(page.request, { name: `Reception Only ${t}`, phone: '08022230001', events: ['trad'] });
@@ -726,7 +779,14 @@ test('several guests at once: tick them, change their events, then send or resen
   expect(toCode(ada.code)).toHaveLength(2);
   expect(toCode(bisi.code)).toHaveLength(2);
 
-  // The countdown reminder to the same guests: the days left, as on the website, and their own day
+  // The countdown reminder to the same guests: the days left, as on the website, and their own day. Once the
+  // ceremony has started there is nothing to count down to, so the button goes.
+  if (Date.now() >= new Date(cfg.events.church.startsAt).getTime()) {
+    await expect(bar.getByRole('button', { name: 'Send countdown reminder' })).toHaveCount(0);
+    await bar.getByRole('button', { name: 'Clear' }).click();
+    await expect(bar).toHaveCount(0);
+    return;
+  }
   await bar.getByRole('button', { name: 'Send countdown reminder' }).click();
   const remind = page.getByRole('dialog', { name: 'Send the countdown reminder to 2 guests' });
   await expect(remind.getByText(/^Dear Bulk Ada,\s+Just \d+ days to go until our wedding!\s+The Making of Oluwabioye starts at 2:00 PM/)).toBeVisible();

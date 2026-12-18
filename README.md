@@ -278,6 +278,8 @@ Set it up like this:
 
 The desk shows how many guests were sent their invitation but haven't replied. **Remind them to RSVP** goes through them one at a time: each guest's chat opens on your own WhatsApp with a reminder and their link, ready to send (free, and from a number they know). Each reminder is recorded, and guests already reminded are skipped unless you switch that off. Once the countdown template is approved, the same dialog can send them all the countdown reminder from the Business number instead.
 
+After the wedding, **Thank our guests** on the desk thanks everyone on both lists, the guest list and the church invitations, one at a time from your own WhatsApp: each chat opens with the thank-you ready (free, from a number they know). Someone on both lists with the same number comes up once and is marked as thanked on both. Church invitations to a group chat have no number, so the dialog counts them for you to thank in the group. The wording doesn't assume anyone came, so it suits everyone. You can narrow it to one list or to guests who said yes. The message is written once at the top, with `{name}` for their name, and the browser remembers your wording. Each thank-you is recorded, so people already thanked are skipped unless you switch that off. The **Send countdown reminder** button disappears once the ceremony has started.
+
 The red **WhatsApp failed** chip filters the desk to guests whose WhatsApp Business send failed, grouped by Meta's reason with what to do about each, and a **Retry** for each group (it previews first).
 
 ## Table plan (`/admin/tables`)

@@ -403,6 +403,13 @@ api.post('/guests/:id/nudged', wrap(async (req, res) => {
   const g = await guestOr404(req, res); if (!g) return;
   res.json(await publicGuest(await store.setWa(g.id, { nudgedAt: new Date().toISOString(), nudges: (g.nudges || 0) + 1 }, 'nudged', '')));
 }));
+// A thank-you after the wedding, sent from the couple's own WhatsApp; recorded so it isn't sent twice.
+// `thanked: false` clears it.
+api.post('/guests/:id/thanked', wrap(async (req, res) => {
+  const g = await guestOr404(req, res); if (!g) return;
+  const undo = req.body.thanked === false;
+  res.json(await publicGuest(await store.setWa(g.id, { thankedAt: undo ? null : new Date().toISOString() }, undo ? null : 'thanked', '')));
+}));
 // Backups: the daily copies kept, and a download of one (or of everything as it is now). The budget is
 // left out unless the budget is unlocked.
 // Planner sign-ins: only the couple (main password) can see, add or remove them, never a planner.
