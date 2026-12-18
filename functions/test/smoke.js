@@ -267,7 +267,7 @@ const store = require('../src/store');
     const call = { path: u.pathname, auth: opts.headers.Authorization, body: opts.body };
     meta.calls.push(call);
     if (u.pathname === '/debug_token') return reply(200, { data: { is_valid: true, expires_at: 0, granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: ['WABA1'] }] } });
-    if (u.pathname === '/WABA1/message_templates') return reply(200, { data: [meta.template, meta.alert, meta.church, meta.reminder].filter(Boolean).filter((t) => t.name === u.searchParams.get('name')) });
+    if (u.pathname === '/WABA1/message_templates') return reply(200, { data: [meta.template, meta.alert, meta.church, meta.reminder, meta.thanks].filter(Boolean).filter((t) => t.name === u.searchParams.get('name')) });
     if (u.pathname === '/PHONE1') return reply(200, { display_phone_number: '+234 807 269 2636', verified_name: 'Dabioye Solutions', quality_rating: 'GREEN' });
     if (u.pathname === '/PHONE1/media') return reply(200, { id: 'MEDIA1' });
     if (u.pathname === '/PHONE1/messages') {
@@ -537,6 +537,44 @@ const store = require('../src/store');
   assert.match(JSON.stringify(await r.json()), /nothing to count down to/);
   assert.equal(sendsTo('2348030000015').length, remsBefore, 'no reminder after the day');
   Date.now = realNow;
+
+  const churchCards = require('../src/church-cards');
+  // The thank-you from the Business number, once its template is approved: once per person, recorded on both lists.
+  r = await req('/api/admin/whatsapp', { headers: { cookie: admin } });
+  assert.equal((await r.json()).thanksReady, false, 'not until the thank-you template is approved');
+  meta.thanks = {
+    name: 'oluwabioye_thank_you', language: 'en', status: 'APPROVED', category: 'MARKETING', parameter_format: 'NAMED',
+    components: [{ type: 'BODY', text: 'Dear {{guest_name}},\n\nThank you for being part of our wedding celebrations.',
+      example: { body_text_named_params: [{ param_name: 'guest_name', example: 'Tope Omidiji' }] } }],
+  };
+  wa._reset();
+  assert.equal((await (await req('/api/admin/whatsapp', { headers: { cookie: admin } })).json()).thanksReady, true);
+  assert.match((await (await req('/api/admin/thanks/whatsapp?name=Both%20Lists', { headers: { cookie: admin } })).json()).preview, /^Dear Both Lists,\n\nThank you/);
+  const bothG = await (await req('/api/admin/guests', json('POST', { name: 'Both Lists', phone: '08030000031', events: ['church'] }, admin))).json();
+  const [bothC] = (await (await req('/api/admin/church-cards', json('POST', { name: 'Both Lists (church)', phone: '+234 803 000 0031' }, admin))).json()).cards;
+  assert.equal((await req('/api/admin/thanks/whatsapp', json('POST', { guests: [bothG.id], cards: [bothC.id] }))).status, 401);
+  r = await req('/api/admin/thanks/whatsapp', json('POST', { guests: [bothG.id], cards: [bothC.id] }, admin));
+  assert.equal(r.status, 200, JSON.stringify(await r.clone().json()));
+  const thx = sendsTo('2348030000031').filter((m) => m.template.name === 'oluwabioye_thank_you');
+  assert.equal(thx.length, 1, 'one message for one person on both lists');
+  assert.equal(thx[0].template.name, 'oluwabioye_thank_you');
+  assert.deepEqual(thx[0].template.components[0].parameters.map((p) => [p.parameter_name, p.text]), [['guest_name', 'Both Lists']]);
+  const thxG = await store.byId(bothG.id);
+  assert(thxG.thankedAt && thxG.waThanksStatus === 'accepted' && thxG.waThanksMessageId, 'recorded on the guest');
+  assert(!thxG.waMessageId, 'a thank-you is not an invitation');
+  const thxC = await churchCards.byId(bothC.id);
+  assert(thxC.thankedAt && thxC.waThanksMessageId === thxG.waThanksMessageId, 'recorded on the church invitation');
+  const thxHook = JSON.stringify({ entry: [{ changes: [{ value: { statuses: [{ id: thxG.waThanksMessageId, status: 'delivered', timestamp: '1790000000' }] } }] }] });
+  await req('/api/whatsapp/webhook', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': 'sha256=' + require('crypto').createHmac('sha256', 'appsecret').update(thxHook).digest('hex') }, body: thxHook });
+  assert.equal((await store.byId(bothG.id)).waThanksStatus, 'delivered');
+  // A church invitation to a group chat has no number: it fails, and says why.
+  const [groupC] = (await (await req('/api/admin/church-cards', json('POST', { name: 'Choir group' }, admin))).json()).cards;
+  r = await req('/api/admin/thanks/whatsapp', json('POST', { cards: [groupC.id] }, admin));
+  assert.equal(r.status, 502);
+  assert.match((await r.json()).error, /no valid WhatsApp number/);
+  assert.equal((await churchCards.byId(groupC.id)).waThanksStatus, 'failed');
+  for (const c of [bothC, groupC]) await req(`/api/admin/church-cards/${c.id}`, { method: 'DELETE', headers: { cookie: admin } });
+  await req(`/api/admin/guests/${bothG.id}`, { method: 'DELETE', headers: { cookie: admin } });
 
   // ---------- Email invitations (a stand-in mail server) ----------
   const mail = require('../src/email');

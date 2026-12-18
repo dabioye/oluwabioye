@@ -106,8 +106,10 @@ export type Guest = {
   /** Reminders to RSVP sent from the couple's own WhatsApp: the last one, and how many. */
   nudgedAt?: string;
   nudges?: number;
-  /** When the couple thanked them for coming, from their own WhatsApp. */
+  /** When the couple thanked them after the wedding (their own WhatsApp or the Business number), and the Business send. */
   thankedAt?: string | null;
+  waThanksStatus?: 'accepted' | 'sent' | 'delivered' | 'read' | 'failed';
+  waThanksError?: string;
 };
 
 /** GET /api/admin/whatsapp: whether invitations can go out through WhatsApp Business. */
@@ -125,6 +127,9 @@ export type WhatsAppStatus = {
   /** The countdown reminder template. */
   reminderTemplate?: WhatsAppTemplate & { error?: string };
   reminderReady?: boolean;
+  /** The thank-you template, sent after the wedding to everyone on both lists. */
+  thanksTemplate?: WhatsAppTemplate & { error?: string };
+  thanksReady?: boolean;
   /** The message as the guest asked about (?guest=id) will read it. */
   preview?: string;
 };
@@ -157,8 +162,10 @@ export type ChurchCard = {
   waMessageId?: string;
   waStatus?: 'accepted' | 'sent' | 'delivered' | 'read' | 'failed';
   waError?: string;
-  /** When the couple thanked them after the wedding, from their own WhatsApp. */
+  /** When the couple thanked them after the wedding, and the Business send. */
   thankedAt?: string | null;
+  waThanksStatus?: 'accepted' | 'sent' | 'delivered' | 'read' | 'failed';
+  waThanksError?: string;
 };
 export type ChurchCardArt = { art: string; nameSlot: { top: number; maxSize: number; wrapAt?: number; fit?: number }; ink: string };
 

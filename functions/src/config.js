@@ -129,9 +129,10 @@ module.exports = {
   // WhatsApp Business (Cloud API): the sending number and the approved template. The token is the WHATSAPP_TOKEN secret.
   // churchTemplate is the church-wedding invitation, sent with the church card (README: Templates).
   // reminderTemplate is the countdown reminder sent before the day (README: Templates).
+  // thanksTemplate is the thank-you sent after the wedding to everyone on both lists (README: Templates).
   whatsapp: {
     phoneNumberId: '1170328419507856', businessAccountId: '27648081441479141', template: 'oluwabioye_invitation',
-    churchTemplate: 'oluwabioye_church_invitation', reminderTemplate: 'oluwabioye_countdown',
+    churchTemplate: 'oluwabioye_church_invitation', reminderTemplate: 'oluwabioye_countdown', thanksTemplate: 'oluwabioye_thank_you',
   },
   // The countdown reminder's line about the guest's day, by the events they are invited to. One line each:
   // WhatsApp template values can't hold line breaks.

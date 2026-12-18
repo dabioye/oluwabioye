@@ -70,7 +70,7 @@ export function activityText(a: Activity) {
     wafailed: `WhatsApp invite to ${a.name} failed${a.extra ? `: ${a.extra}` : ''}`,
     church: `${a.name} replied to the church RSVP (${a.extra})`,
     nudged: `Reminded ${a.name} to RSVP`,
-    thanked: `Thanked ${a.name}`,
+    thanked: `Thanked ${a.name}${a.extra ? ` (${a.extra})` : ''}`,
     planner: `Planner sign-in for ${a.name} ${a.extra}`,
   };
   return t[a.type] || a.type;
@@ -100,22 +100,36 @@ export type ThankPerson = {
   lists: ('guests' | 'church')[];
   rsvp?: Guest['rsvp'];
   thankedAt: string;
+  /** Why the last Business-number thank-you to them failed, if it did. */
+  failed: string;
   records: { kind: 'guest' | 'church'; id: string }[];
 };
 
 /** Everyone on both lists with a WhatsApp number, A to Z, one entry per number. */
 export function thankList(guests: Guest[], cards: ChurchCard[]): ThankPerson[] {
   const byNumber = new Map<string, ThankPerson>();
-  const add = (kind: 'guest' | 'church', x: { id: string; name: string; phone: string; thankedAt?: string | null }, rsvp?: Guest['rsvp']) => {
+  type Rec = { id: string; name: string; phone: string; thankedAt?: string | null; waThanksStatus?: string; waThanksError?: string };
+  const add = (kind: 'guest' | 'church', x: Rec, rsvp?: Guest['rsvp']) => {
     const key = waNumber(x.phone);
     if (key.length < 10) return;
     const list = kind === 'guest' ? 'guests' : 'church';
+    const failed = x.waThanksStatus === 'failed' ? x.waThanksError || 'Not delivered' : '';
     const p = byNumber.get(key);
     if (!p)
-      return void byNumber.set(key, { key, name: x.name, phone: x.phone, lists: [list], rsvp, thankedAt: x.thankedAt || '', records: [{ kind, id: x.id }] });
+      return void byNumber.set(key, {
+        key,
+        name: x.name,
+        phone: x.phone,
+        lists: [list],
+        rsvp,
+        thankedAt: x.thankedAt || '',
+        failed,
+        records: [{ kind, id: x.id }],
+      });
     if (!p.lists.includes(list)) p.lists.push(list);
     p.rsvp ??= rsvp;
     p.thankedAt ||= x.thankedAt || '';
+    p.failed ||= failed;
     p.records.push({ kind, id: x.id });
   };
   for (const g of guests) add('guest', g, g.rsvp);
@@ -139,7 +153,7 @@ export type ThankGroup = keyof typeof THANK_GROUPS;
 export const THANK_YOU = [
   'Dear {name},',
   'Thank you for being part of our wedding celebrations. Your love, prayers, kind wishes and support mean so much to us, and we are truly grateful.',
-  'With love,\nSarah & Damilare\n#TheMakingOfOluwabioye',
+  'With love,\nSarah & Damilare\n#OluwAbioye',
 ].join('\n\n');
 export const thankMessage = (p: { name: string }, text = THANK_YOU) => text.replaceAll('{name}', p.name);
 

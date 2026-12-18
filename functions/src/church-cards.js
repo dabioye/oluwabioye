@@ -67,11 +67,22 @@ async function recordSend(c, r) {
 
 /** A delivery status from WhatsApp for one of these; statuses never move backwards (except to failed). */
 async function applyStatus(st, rank) {
-  const c = (await store.budgetItems(COL)).find((x) => x.waMessageId === st.id);
+  const c = (await store.budgetItems(COL)).find((x) => x.waMessageId === st.id || x.waThanksMessageId === st.id);
   if (!c) return null;
-  if (st.status !== 'failed' && (rank[st.status] ?? -1) <= (rank[c.waStatus] ?? -1)) return c;
+  // The invitation's status, or the thank-you's.
+  const [status, err] = c.waThanksMessageId === st.id ? ['waThanksStatus', 'waThanksError'] : ['waStatus', 'waError'];
+  if (st.status !== 'failed' && (rank[st.status] ?? -1) <= (rank[c[status]] ?? -1)) return c;
   const error = st.status === 'failed' ? ((st.errors || [])[0] || {}).title || 'Delivery failed' : '';
-  return store.saveBudgetItem({ ...c, waStatus: st.status, waError: error }, COL);
+  return store.saveBudgetItem({ ...c, [status]: st.status, [err]: error }, COL);
 }
 
-module.exports = { all, add, update, remove, byId, recordSend, applyStatus };
+/** Record a thank-you sent through WhatsApp Business (or why it failed). */
+async function recordThanks(c, r) {
+  const at = new Date().toISOString();
+  const next = r.ok
+    ? { ...c, waThanksMessageId: r.id, waThanksStatus: 'accepted', waThanksError: '', thankedAt: c.thankedAt || at }
+    : { ...c, waThanksStatus: 'failed', waThanksError: String(r.error || '').slice(0, 300) };
+  return store.saveBudgetItem(next, COL);
+}
+
+module.exports = { all, add, update, remove, byId, recordSend, recordThanks, applyStatus };

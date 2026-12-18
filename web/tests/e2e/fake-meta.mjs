@@ -44,6 +44,20 @@ const reminder = {
     { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'View invitation', url: 'https://sarahanddamilare.dabioye.com/{{1}}' }] },
   ],
 };
+const thanks = {
+  name: 'oluwabioye_thank_you',
+  language: 'en',
+  status: 'APPROVED',
+  category: 'MARKETING',
+  parameter_format: 'NAMED',
+  components: [
+    {
+      type: 'BODY',
+      text: 'Dear {{guest_name}},\n\nThank you for being part of our wedding celebrations.',
+      example: { body_text_named_params: [{ param_name: 'guest_name', example: 'Tope Omidiji' }] },
+    },
+  ],
+};
 const sent = [];
 const media = [];
 
@@ -63,7 +77,8 @@ http
       if (req.headers.authorization !== 'Bearer e2e-token') return send(401, { error: { message: 'Invalid OAuth access token' } });
       if (path === '/debug_token')
         return send(200, { data: { is_valid: true, expires_at: 0, granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: ['WABA1'] }] } });
-      if (path === '/WABA1/message_templates') return send(200, { data: [template, alert, reminder].filter((t) => t.name === url.searchParams.get('name')) });
+      if (path === '/WABA1/message_templates')
+        return send(200, { data: [template, alert, reminder, thanks].filter((t) => t.name === url.searchParams.get('name')) });
       if (path === '/PHONE1' && req.method === 'GET')
         return send(200, { display_phone_number: '+234 807 269 2636', verified_name: 'Dabioye Solutions', quality_rating: 'GREEN' });
       if (path === '/PHONE1/media') {
