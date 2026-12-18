@@ -410,6 +410,25 @@ api.post('/guests/:id/thanked', wrap(async (req, res) => {
   const undo = req.body.thanked === false;
   res.json(await publicGuest(await store.setWa(g.id, { thankedAt: undo ? null : new Date().toISOString() }, undo ? null : 'thanked', '')));
 }));
+// The thank-you from the WhatsApp Business number (once its template is approved): one person, sent once to their
+// number, recorded on every record they have on either list. Body: { guests: [ids], cards: [ids] }.
+api.post('/thanks/whatsapp', wrap(async (req, res) => {
+  const ids = (k) => (Array.isArray(req.body[k]) ? req.body[k].slice(0, 5).map(String) : []);
+  const gs = (await Promise.all(ids('guests').map((id) => store.byId(id)))).filter(Boolean);
+  const cs = (await Promise.all(ids('cards').map((id) => churchCards.byId(id)))).filter(Boolean);
+  const who = gs[0] || cs[0];
+  if (!who) return res.status(404).json({ error: 'They’re no longer on either list' });
+  const r = await whatsapp.sendThanks(who);
+  const at = new Date().toISOString();
+  for (const g of gs)
+    await (r.ok
+      ? store.setWa(g.id, { waThanksMessageId: r.id, waThanksStatus: 'accepted', waThanksError: '', waThanksSentAt: at, thankedAt: g.thankedAt || at }, 'thanked', 'WhatsApp Business')
+      : store.setWa(g.id, { waThanksStatus: 'failed', waThanksError: String(r.error).slice(0, 300) }, null, ''));
+  for (const c of cs) await churchCards.recordThanks(c, r);
+  res.status(r.ok ? 200 : 502).json(r);
+}));
+// What the approved thank-you template will say, for the preview before sending.
+api.get('/thanks/whatsapp', wrap(async (req, res) => res.json({ preview: await whatsapp.previewThanks(String(req.query.name || 'Tope Omidiji').slice(0, 80)) })));
 // Backups: the daily copies kept, and a download of one (or of everything as it is now). The budget is
 // left out unless the budget is unlocked.
 // Planner sign-ins: only the couple (main password) can see, add or remove them, never a planner.

@@ -158,6 +158,20 @@ The site reads each template from Meta (language, image header, variables, butto
 It is Marketing, not Utility: Meta treats an invitation nobody asked for as marketing, and moves a template submitted as Utility to Marketing if its wording is promotional.
 
 **`oluwabioye_countdown`** (Utility, English), the countdown reminder. Tick guests on the desk and use **Send countdown reminder**. The days left are counted to the ceremony exactly like the website's countdown, and the line about their day follows the events they're invited to (`reminderDetails` in `functions/src/config.js`).
+
+**`oluwabioye_thank_you`** (English), the thank-you after the wedding, sent to everyone on both lists (guest list and church invitations). Meta will most likely class it as Marketing, which costs more per message than Utility and is capped per person by Meta, so some may not be delivered. Body, with one named variable:
+
+```
+Dear {{guest_name}},
+
+Thank you for being part of our wedding celebrations. Your love, prayers, kind wishes and support mean so much to us, and we are truly grateful.
+
+With love,
+Sarah & Damilare
+#TheMakingOfOluwabioye
+```
+
+Sample for `guest_name`: Tope Omidiji. Once it's approved, **Thank our guests** shows **Send all N from the Business number**: after a confirmation it sends each person once (one message per number, even if they're on both lists), marks them thanked on both lists, and lists any that failed so you can send those from your own WhatsApp.
 - **Type of variable:** Name.
 - **Body:**
   ```

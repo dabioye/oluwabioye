@@ -448,6 +448,32 @@ test('after the wedding, everyone on both guest lists is thanked once from the c
   await expect(dialog).toContainText('thanked just now');
 });
 
+test('once the thank-you template is approved, everyone can be thanked from the Business number in one go', async ({ page, request }) => {
+  const t = Date.now().toString(36);
+  const added = await page.request.post(`${PUBLIC}/api/login`, { data: { kind: 'admin', password: 'test-admin' } });
+  expect(added.ok()).toBeTruthy();
+  const r = await page.request.post(`${PUBLIC}/api/admin/church-cards`, { data: { cards: [{ name: `Thanks Business ${t}`, phone: '0803 777 0009' }] } });
+  const [card] = (await r.json()).cards as { id: string }[];
+
+  await page.goto(`${PUBLIC}/admin`);
+  await page.getByRole('button', { name: 'Thank our guests' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Thank our guests' });
+  await dialog.getByRole('combobox', { name: 'Who to thank' }).click();
+  await page.getByRole('option', { name: /Church invitations only/ }).click();
+  await dialog.getByRole('button', { name: /Send all \d+ from the Business number/ }).click();
+  // A confirmation first: these are paid messages, in the approved wording.
+  await expect(dialog).toContainText('Meta charges for each one');
+  await expect(dialog).toContainText('Thank you for being part of our wedding celebrations.');
+  await dialog.getByRole('button', { name: /Send \d+ now/ }).click();
+  await expect(dialog.getByText(/Done\. (\d+) sent of \1\./)).toBeVisible({ timeout: 30_000 });
+
+  const meta = await (await request.get(`${META}/__sent`)).json();
+  const mine = meta.sent.filter((m: { to: string; template: { name: string } }) => m.to === '2348037770009' && m.template.name === 'oluwabioye_thank_you');
+  expect(mine).toHaveLength(1);
+  const church = (await (await page.request.get(`${PUBLIC}/api/admin/church-cards`)).json()).cards as { id: string; thankedAt?: string }[];
+  expect(church.find((c) => c.id === card.id)?.thankedAt).toBeTruthy();
+});
+
 test('the desk shows who has the reception invitation only, the church only, or both', async ({ page }) => {
   const t = Date.now().toString(36);
   await addGuest(page.request, { name: `Reception Only ${t}`, phone: '08022230001', events: ['trad'] });

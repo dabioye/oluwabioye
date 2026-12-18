@@ -710,7 +710,7 @@ export function Desk() {
 
       <GuestDialog open={editing !== undefined} guest={editing ?? null} groups={groups} onClose={() => setEditing(undefined)} onSaved={refresh} />
       {wa && <WhatsAppSendDialog sends={waSending} wa={wa} render={renderFor} onProgress={refresh} onClose={() => setWaSending(null)} />}
-      {thanking && <ThankDialog guests={guests} onClose={() => setThanking(false)} onChanged={refresh} />}
+      {thanking && <ThankDialog guests={guests} wa={wa} onClose={() => setThanking(false)} onChanged={refresh} />}
       {nudging && (
         <NudgeDialog
           guests={toNudge}

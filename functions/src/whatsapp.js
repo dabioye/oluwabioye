@@ -24,6 +24,7 @@ function settings() {
     template: env('WHATSAPP_TEMPLATE') || cfg.whatsapp.template,
     churchTemplate: env('WHATSAPP_CHURCH_TEMPLATE') || cfg.whatsapp.churchTemplate,
     reminderTemplate: env('WHATSAPP_REMINDER_TEMPLATE') || cfg.whatsapp.reminderTemplate,
+    thanksTemplate: env('WHATSAPP_THANKS_TEMPLATE') || cfg.whatsapp.thanksTemplate,
     lang: env('WHATSAPP_LANG') || 'en',
     headerImage: env('WHATSAPP_HEADER_IMAGE'), // a fixed image for an image header when no card is sent
   };
@@ -36,6 +37,8 @@ const KINDS = {
   church: { template: () => settings().churchTemplate, id: 'waChurchMessageId', status: 'waChurchStatus', error: 'waChurchError', at: 'waChurchSentAt', label: 'WhatsApp API · church' },
   // The countdown reminder: not an invitation, so it doesn't mark the guest as sent.
   reminder: { template: () => settings().reminderTemplate, id: 'waReminderMessageId', status: 'waReminderStatus', error: 'waReminderError', at: 'waReminderSentAt', reminder: true },
+  // The thank-you after the wedding, to everyone on both lists: not an invitation either.
+  thanks: { template: () => settings().thanksTemplate, id: 'waThanksMessageId', status: 'waThanksStatus', error: 'waThanksError', at: 'waThanksSentAt', thanks: true },
 };
 const kindOf = (k) => (KINDS[k] ? k : 'trad');
 
@@ -97,6 +100,11 @@ async function template({ fresh = false, name = settings().template } = {}) {
 // The README's layout, for when the template can't be read (e.g. a token without template access).
 function fallbackTemplate(kind = 'trad') {
   const s = settings();
+  if (kind === 'thanks')
+    return {
+      name: s.thanksTemplate, language: s.lang, status: 'UNKNOWN', category: '', fallback: true, parameter_format: 'NAMED',
+      components: [{ type: 'BODY', text: 'Dear {{guest_name}}, thank you for being part of our wedding celebrations …' }],
+    };
   if (kind === 'reminder')
     return {
       name: s.reminderTemplate, language: s.lang, status: 'UNKNOWN', category: '', fallback: true, parameter_format: 'NAMED',
@@ -278,6 +286,23 @@ async function sendChurchCard(c, card) {
     return { ok: false, error: `${c.name}: ${e.message}` };
   }
 }
+/**
+ * The thank-you to one person (a guest, or a church invitation), once per number: returns { ok, id } or
+ * { ok: false, error }. Where it's recorded is up to the server, since one person can be on both lists.
+ */
+async function sendThanks(who) {
+  if (!configured()) return { ok: false, error: 'WhatsApp API is not set up yet (WHATSAPP_TOKEN / WHATSAPP_PHONE_ID).' };
+  const to = toWaNumber(who.phone);
+  if (!to) return { ok: false, error: `${who.name}: no valid WhatsApp number` };
+  try {
+    return { ok: true, id: (await deliver('thanks', to, { id: who.id, name: who.name, code: '', events: [] })).id };
+  } catch (e) {
+    if (!(e instanceof WhatsAppError)) throw e;
+    return { ok: false, error: `${who.name}: ${e.message}` };
+  }
+}
+const previewThanks = async (name) => fill(await templateOrFallback('thanks'), await valuesFor({ id: 'preview', name, code: '', events: [] }, 'thanks'), { id: 'preview' }).text;
+
 const previewChurchCard = async (c) => fill(await templateOrFallback('church'), await valuesFor(churchWho(c), 'church'), { id: 'preview' }).text;
 
 /**
@@ -332,12 +357,13 @@ const eligible = (g) => pending(g).length > 0;
 async function status() {
   if (!configured()) return { configured: false, ready: false };
   const out = { configured: true, ready: false, problems: [] };
-  const [info, phone, t, c, rm] = await Promise.all([
+  const [info, phone, t, c, rm, th] = await Promise.all([
     tokenInfo().catch((e) => ({ error: e.message })),
     graph(`/${settings().phoneId}?fields=display_phone_number,verified_name,quality_rating`).catch((e) => ({ error: e.message })),
     templateFor('trad', { fresh: true }).catch((e) => ({ error: e.message })),
     templateFor('church', { fresh: true }).catch((e) => ({ error: e.message })),
     templateFor('reminder', { fresh: true }).catch((e) => ({ error: e.message })),
+    templateFor('thanks', { fresh: true }).catch((e) => ({ error: e.message })),
   ]);
   out.token = info;
   out.phone = phone;
@@ -356,6 +382,8 @@ async function status() {
   out.churchReady = !phone.error && !c.error && c.status === 'APPROVED';
   out.reminderTemplate = rm.error ? { ...describe(fallbackTemplate('reminder')), error: rm.error } : describe(rm);
   out.reminderReady = !phone.error && !rm.error && rm.status === 'APPROVED';
+  out.thanksTemplate = th.error ? { ...describe(fallbackTemplate('thanks')), error: th.error } : describe(th);
+  out.thanksReady = !phone.error && !th.error && th.status === 'APPROVED';
   return out;
 }
 
@@ -393,14 +421,14 @@ async function handleWebhook(body) {
       if (otherStatus) await otherStatus(st);
       continue;
     }
-    const K = KINDS[g.waChurchMessageId === st.id ? 'church' : g.waReminderMessageId === st.id ? 'reminder' : 'trad'];
+    const K = KINDS[g.waChurchMessageId === st.id ? 'church' : g.waReminderMessageId === st.id ? 'reminder' : g.waThanksMessageId === st.id ? 'thanks' : 'trad'];
     // Statuses can arrive out of order; never move backwards (except to failed).
     if (st.status !== 'failed' && (RANK[st.status] ?? -1) <= (RANK[g[K.status]] ?? -1)) continue;
     const p = { [K.status]: st.status };
     if (st.status === 'failed') p[K.error] = ((st.errors || [])[0] || {}).title || 'Delivery failed';
     if (st.status === 'read') p.waReadAt = new Date(Number(st.timestamp) * 1000 || Date.now()).toISOString();
-    // Only the invitations' reads and failures go in the activity list, not the reminders'.
-    const log = K.reminder ? null : st.status === 'read' ? 'waread' : st.status === 'failed' ? 'wafailed' : null;
+    // Only the invitations' reads and failures go in the activity list, not the reminders' or thank-yous'.
+    const log = K.reminder || K.thanks ? null : st.status === 'read' ? 'waread' : st.status === 'failed' ? 'wafailed' : null;
     await store.setWa(g.id, p, log, st.status === 'failed' ? p[K.error] : st.status);
   }
   let replies = 0;
@@ -509,7 +537,7 @@ async function alert(name, text, thread) {
 
 module.exports = {
   configured, status, preview, needsCard, needsImage, ready, setCardMaker, sendInvite, sendMany, eligible, reachable, wants, pending, toWaNumber, setValues,
-  sendChurchCard, previewChurchCard, setOtherStatus, RANK,
+  sendChurchCard, previewChurchCard, sendThanks, previewThanks, setOtherStatus, RANK,
   verifyChallenge, signatureOk, handleWebhook, reply, windowUntil, rsvpToInbox, setInboxLink, WhatsAppError,
   _setFetch: (f) => (fetchImpl = f), _reset: () => (cached = {}),
 };
