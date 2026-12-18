@@ -70,6 +70,7 @@ export function activityText(a: Activity) {
     wafailed: `WhatsApp invite to ${a.name} failed${a.extra ? `: ${a.extra}` : ''}`,
     church: `${a.name} replied to the church RSVP (${a.extra})`,
     nudged: `Reminded ${a.name} to RSVP`,
+    thanked: `Thanked ${a.name} for coming`,
     planner: `Planner sign-in for ${a.name} ${a.extra}`,
   };
   return t[a.type] || a.type;
@@ -87,6 +88,19 @@ export const WA_TAG = {
 /** Invited to the reception, sent their invitation, no reply yet, and reachable on WhatsApp. */
 export const needsNudge = (g: Guest) =>
   g.events.includes('trad') && g.rsvp === 'pending' && !g.checkedInAt && !!(g.sentAt || g.cardDelivered) && !!waNumber(g.phone);
+
+/** Came on the day (checked in at the gate) and reachable on WhatsApp: the thank-you. */
+export const cameOnTheDay = (g: Guest) => !!g.checkedInAt && !!waNumber(g.phone);
+/** Said yes and reachable on WhatsApp, but wasn't checked in at the gate (they may still have come). */
+export const saidYesNotCheckedIn = (g: Guest) => !g.checkedInAt && g.rsvp === 'yes' && g.events.includes('trad') && !!waNumber(g.phone);
+
+/** The thank-you everyone gets, as written on the desk; {name} becomes each guest's name. */
+export const THANK_YOU = [
+  'Dear {name},',
+  'Thank you so much for celebrating with us at our wedding. Having you there made the day even more special, and we are truly grateful for your love, prayers and support.',
+  'With love,\nSarah & Damilare\n#TheMakingOfOluwabioye',
+].join('\n\n');
+export const thankMessage = (g: Guest, text = THANK_YOU) => text.replaceAll('{name}', g.name);
 
 /** The RSVP reminder, sent from the couple's own WhatsApp. After the RSVP date it asks for a reply as soon as they can. */
 export function nudgeMessage(g: Guest, today = new Date().toISOString().slice(0, 10)) {

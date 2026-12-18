@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bell, CalendarClock, Copy, Download, ImageDown, Link2, Mail, MessageCircle, Plus, Send, Upload, X } from 'lucide-react';
+import { Bell, CalendarClock, Heart, Copy, Download, ImageDown, Link2, Mail, MessageCircle, Plus, Send, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,8 +19,9 @@ import { GuestDialog } from './guest-dialog';
 import { ImportDialog } from './import-dialog';
 import { SendCardDialog } from './send-card-dialog';
 import { WhatsAppSendDialog } from './whatsapp-send-dialog';
-import { activityText, CHANNEL_LABEL, needsNudge, PILL, sendHref, whatsAppHref, type Stage, STAGES, stageOf, WA_TAG } from './model';
+import { activityText, cameOnTheDay, CHANNEL_LABEL, needsNudge, PILL, sendHref, whatsAppHref, type Stage, STAGES, stageOf, WA_TAG } from './model';
 import { NudgeDialog } from './nudge-dialog';
+import { ThankDialog } from './thank-dialog';
 import { SteadyText } from '@/components/ui/steady-text';
 
 type Data = { guests: Guest[]; activity: Activity[]; inviteUrl: string };
@@ -78,6 +79,9 @@ export function Desk() {
   const [failedOnly, setFailedOnly] = useState(false);
   const [invited, setInvited] = useState<Invited | 'any'>('any');
   const [nudging, setNudging] = useState(false);
+  const [thanking, setThanking] = useState(false);
+  // The countdown reminder only makes sense before the ceremony starts (the server refuses it after).
+  const [countingDown] = useState(() => Date.now() < new Date(cfg.events.church.startsAt).getTime());
   const [editing, setEditing] = useState<Guest | null | undefined>(undefined); // undefined = closed, null = new
   const [importing, setImporting] = useState(false);
 
@@ -241,6 +245,9 @@ export function Desk() {
   }, [guests]);
   // Guests who were sent their invitation but haven't replied: the RSVP reminder.
   const toNudge = useMemo(() => guests.filter(needsNudge).sort((a, b) => a.name.localeCompare(b.name)), [guests]);
+  // Guests who came (checked in at the gate) and can be thanked on WhatsApp.
+  const came = useMemo(() => guests.filter(cameOnTheDay), [guests]);
+  const thanked = came.filter((g) => g.thankedAt).length;
   const invitedCounts = useMemo(() => {
     const c: Record<Invited, number> = { trad: 0, church: 0, both: 0, none: 0 };
     for (const g of guests) c[invitedTo(g)]++;
@@ -546,6 +553,17 @@ export function Desk() {
                 </Button>
               </div>
             )}
+            {came.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-gold/10 px-3 py-2.5 text-[0.85rem]">
+                <span>
+                  {came.length} {came.length === 1 ? 'guest' : 'guests'} came on the day
+                  {thanked > 0 && <span className="text-ivory-dim"> · {thanked} thanked</span>}
+                </span>
+                <Button size="sm" variant="outline" className="border-gold/60 bg-transparent text-gold" onClick={() => setThanking(true)}>
+                  <Heart /> Thank them for coming
+                </Button>
+              </div>
+            )}
             {toNudge.length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-warn/10 px-3 py-2.5 text-[0.85rem]">
                 <span>
@@ -645,16 +663,23 @@ export function Desk() {
                       {c.label}
                     </Button>
                   ))}
+                  {countingDown && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      className="border-[#1f7a4d] bg-transparent text-[#5fd39a] sm:ml-auto"
+                      onClick={remindPicked}
+                    >
+                      <CalendarClock /> Send countdown reminder
+                    </Button>
+                  )}
                   <Button
                     size="sm"
-                    variant="outline"
                     disabled={busy}
-                    className="border-[#1f7a4d] bg-transparent text-[#5fd39a] sm:ml-auto"
-                    onClick={remindPicked}
+                    className={`bg-[#1f7a4d] text-white hover:bg-[#25915b] ${countingDown ? '' : 'sm:ml-auto'}`}
+                    onClick={resendPicked}
                   >
-                    <CalendarClock /> Send countdown reminder
-                  </Button>
-                  <Button size="sm" disabled={busy} className="bg-[#1f7a4d] text-white hover:bg-[#25915b]" onClick={resendPicked}>
                     <Send /> Resend invitations
                   </Button>
                 </div>
@@ -691,13 +716,14 @@ export function Desk() {
 
       <GuestDialog open={editing !== undefined} guest={editing ?? null} groups={groups} onClose={() => setEditing(undefined)} onSaved={refresh} />
       {wa && <WhatsAppSendDialog sends={waSending} wa={wa} render={renderFor} onProgress={refresh} onClose={() => setWaSending(null)} />}
+      {thanking && <ThankDialog guests={guests} onClose={() => setThanking(false)} onChanged={refresh} />}
       {nudging && (
         <NudgeDialog
           guests={toNudge}
           onClose={() => setNudging(false)}
           onChanged={refresh}
           onBusiness={
-            wa?.reminderReady
+            wa?.reminderReady && countingDown
               ? (list) => {
                   setNudging(false);
                   setWaSending(list.filter(reachable).map((guest) => ({ guest, kind: 'reminder' as const })));

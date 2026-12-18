@@ -504,9 +504,12 @@ const store = require('../src/store');
     ],
   };
   wa._reset();
+  // Counted from a fixed day before the wedding, so this keeps passing after it.
+  const realNow = Date.now;
+  Date.now = () => new Date(cfg.events.church.startsAt).getTime() - 10.5 * 86400e3;
   st2 = await (await req(`/api/admin/whatsapp?guest=${waiting.id}&kind=reminder`, { headers: { cookie: admin } })).json();
   assert.equal(st2.reminderReady, true);
-  const days = Math.floor((new Date(cfg.events.church.startsAt) - Date.now()) / 86400e3);
+  const days = 10;
   assert.match(st2.preview, new RegExp(`^Dear Pending With Card,\n\nJust ${days} days to go!\n\nThe Wedding Ceremony is at 10:00 AM at RCCG`), st2.preview);
   const tradOnly = await (await req('/api/admin/guests', json('POST', { name: 'Trad Only', phone: '08030000015', events: ['trad'] }, admin))).json();
   const tradBefore = (await store.byId(tradOnly.id)).waMessageId;
@@ -527,6 +530,13 @@ const store = require('../src/store');
   await req('/api/whatsapp/webhook', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': 'sha256=' + require('crypto').createHmac('sha256', 'appsecret').update(remHook).digest('hex') }, body: remHook });
   assert.equal((await store.byId(tradOnly.id)).waReminderStatus, 'read');
   assert.notEqual((await store.byId(tradOnly.id)).waStatus, 'read');
+  // Once the ceremony has started there is nothing to count down to, so no reminder goes.
+  Date.now = () => new Date(cfg.events.church.startsAt).getTime() + 3600e3;
+  const remsBefore = sendsTo('2348030000015').length;
+  r = await req(`/api/admin/guests/${tradOnly.id}/whatsapp?kind=reminder`, { method: 'POST', headers: { cookie: admin } });
+  assert.match(JSON.stringify(await r.json()), /nothing to count down to/);
+  assert.equal(sendsTo('2348030000015').length, remsBefore, 'no reminder after the day');
+  Date.now = realNow;
 
   // ---------- Email invitations (a stand-in mail server) ----------
   const mail = require('../src/email');
@@ -736,6 +746,17 @@ const store = require('../src/store');
   const feed = await (await req('/api/admin/guests', { headers: { cookie: admin } })).json();
   assert(feed.activity.some((x) => x.type === 'nudged' && x.name === 'Nudge Me'));
   await req(`/api/admin/guests/${nudge.id}`, { method: 'DELETE', headers: { cookie: admin } });
+
+  // A thank-you for coming is recorded on the guest and in the activity feed, and can be cleared.
+  r = await req('/api/admin/guests', json('POST', { name: 'Thank Me', phone: '08012345671', events: ['trad'] }, admin));
+  const thank = await r.json();
+  const thankedG = await (await req(`/api/admin/guests/${thank.id}/thanked`, json('POST', {}, admin))).json();
+  assert(thankedG.thankedAt, 'thank-you recorded');
+  assert.equal((await (await req(`/api/admin/guests/${thank.id}/thanked`, json('POST', { thanked: false }, admin))).json()).thankedAt, null);
+  assert.equal((await req(`/api/admin/guests/${thank.id}/thanked`, json('POST', {}))).status, 401);
+  const thankFeed = await (await req('/api/admin/guests', { headers: { cookie: admin } })).json();
+  assert(thankFeed.activity.some((x) => x.type === 'thanked' && x.name === 'Thank Me'));
+  await req(`/api/admin/guests/${thank.id}`, { method: 'DELETE', headers: { cookie: admin } });
 
   // Backups: today's copy is made by the first admin request, and kept; downloads leave the budget out
   // unless the budget is unlocked.
