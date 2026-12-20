@@ -19,9 +19,9 @@ export function StoryView() {
       <SiteNav
         links={[
           { href: '/', label: 'Home' },
-          { href: '/invitation', label: 'Invitation' },
+          { href: '/#day', label: 'The Day' },
           { href: '/gallery', label: 'Gallery' },
-          { href: content.registryUrl || '/#gifts', label: 'Gift Registry', external: !!content.registryUrl },
+          { href: content.registryUrl || '/#gifts', label: 'Gifts', external: !!content.registryUrl },
         ]}
       />
       <main className="mx-auto max-w-[900px]">

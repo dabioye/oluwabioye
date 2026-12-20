@@ -1,14 +1,16 @@
 # Sarah & Damilare · Wedding site and invitation desk
 
-Two static websites (Next.js + Tailwind + shadcn/ui) on Firebase Hosting, with one Cloud Function as the JSON API and Firestore for data.
+After the wedding (from 20 December 2026) there is **one site, Oluwabioye**: the story of the wedding, shared by link and kept out of search engines. It's a static Next.js + Tailwind + shadcn/ui site on Firebase Hosting, with one Cloud Function as the JSON API and Firestore for data.
 
 | Address | Who | What |
 | --- | --- | --- |
-| `sarahanddamilare.dabioye.com` | **Public** | Church wedding website: ceremony details, directions, add-to-calendar, Our Story, gallery, the printed church invitation, **Joy gift registry**, contacts, **church RSVP** (`/rsvp`) and **wishes** (guests leave a message; it shows once approved). No traditional-wedding details. |
-| `sarahanddamilare.dabioye.com/admin` | You two + planners | Invitation desk (guest list, WhatsApp sending, sent → opened → RSVP → arrived tracking, CSV import/export), **Church RSVPs** (`/admin/church`, the public replies, kept apart from the private invitations), **Wishes** (`/admin/wishes`: approve, hide or delete guests' messages) and **Edit website**. |
-| `oluwabioye.dabioye.com` | Invited guests | Front page asks for the **6-character invitation code** (with "Remember me on this device"). Nothing about the event shows without a code. |
-| `oluwabioye.dabioye.com/i/CODE` | One guest | Their traditional wedding & reception invitation with their name on the card, RSVP, QR **access card** and **driver meal card**. |
-| `oluwabioye.dabioye.com/checkin` | Ushers | Gate check-in: scan the QR or search a name. Ushers can't see the guest list. |
+| `oluwabioye.dabioye.com` | Anyone with the link | The story of the day: the couple, the church ceremony and *The Making of Oluwabioye*, Our Story, gallery, **wishes** (shown once approved), gifts and contacts. Old invitation, RSVP, gate and personal `/i/CODE` links land on the home page. Not indexed (`noindex` header, meta tag and `robots.txt`). |
+| `oluwabioye.dabioye.com/admin` | You two + planners | The desk: guest list and WhatsApp (including **Thank our guests**), church invitations and RSVPs, wishes, gate list, table plan, budget, inbox and **Edit website**. |
+| `sarahanddamilare.dabioye.com` | Old links | Forwards every page to the same page on Oluwabioye (hosting target `old`, `web/redirect-site/`). Its `/api` still works, because Meta's webhook can't follow a redirect. |
+
+Hosting targets (`.firebaserc`): `public` is the site `oluwabioye-invite` (oluwabioye.dabioye.com) and `old` is `sarahanddamilare`. The `invite` target in `firebase.json` is the retired invitation-only site: it is still built for the local tests, but not deployed (the workflow deploys `hosting:public,hosting:old`).
+
+Before the wedding there were two sites: the public church website on `sarahanddamilare.dabioye.com`, and the private invitation site on `oluwabioye.dabioye.com` (code entry, `/i/CODE` invitations with access cards, `/checkin` for ushers). That code is still in the repo.
 
 ### How it fits together
 

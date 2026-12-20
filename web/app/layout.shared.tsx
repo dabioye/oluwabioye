@@ -4,14 +4,12 @@ import { LightboxProvider } from '@/components/wedding/lightbox';
 import { cfg } from '@/lib/config';
 import './globals.css';
 
-const site = process.env.NEXT_PUBLIC_SITE;
-
 export const metadata: Metadata = {
   title: `${cfg.couple.bride} & ${cfg.couple.groom}`,
   description: `The wedding of ${cfg.couple.brideFull} and ${cfg.couple.groomFull}.`,
   icons: { icon: '/icon.svg' },
-  // The invite site is private: keep every page of it out of search engines.
-  robots: site === 'invite' ? { index: false, follow: false } : undefined,
+  // The site is shared by link only: keep every page of it out of search engines.
+  robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {

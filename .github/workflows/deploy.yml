@@ -9,7 +9,7 @@ on:
       only:
         description: 'What to deploy (firebase deploy --only). Default: everything.'
         required: false
-        default: 'hosting,functions,firestore'
+        default: 'hosting:public,hosting:old,functions,firestore'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -74,7 +74,7 @@ jobs:
         working-directory: web
       - name: Write non-secret settings for the function
         run: |
-          echo "BASE_URL=${{ vars.BASE_URL || 'https://sarahanddamilare.dabioye.com' }}" > functions/.env
+          echo "BASE_URL=${{ vars.BASE_URL || 'https://oluwabioye.dabioye.com' }}" > functions/.env
           echo "INVITE_URL=${{ vars.INVITE_URL || 'https://oluwabioye.dabioye.com' }}" >> functions/.env
           echo "WHATSAPP_PHONE_ID=${{ vars.WHATSAPP_PHONE_ID || 'none' }}" >> functions/.env
           echo "WHATSAPP_TEMPLATE=${{ vars.WHATSAPP_TEMPLATE || 'oluwabioye_invitation' }}" >> functions/.env
@@ -92,4 +92,4 @@ jobs:
         run: |
           printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx --yes firebase-tools@15 deploy --only "${{ inputs.only || 'hosting,functions,firestore' }}" --project sarahanddamilare --non-interactive --force
+          npx --yes firebase-tools@15 deploy --only "${{ inputs.only || 'hosting:public,hosting:old,functions,firestore' }}" --project sarahanddamilare --non-interactive --force

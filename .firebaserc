@@ -1,10 +1,16 @@
 {
-  "projects": { "default": "sarahanddamilare" },
+  "projects": {
+    "default": "sarahanddamilare"
+  },
   "targets": {
     "sarahanddamilare": {
       "hosting": {
-        "public": ["sarahanddamilare"],
-        "invite": ["oluwabioye-invite"]
+        "public": [
+          "oluwabioye-invite"
+        ],
+        "old": [
+          "sarahanddamilare"
+        ]
       }
     }
   }

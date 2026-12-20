@@ -1,8 +1,6 @@
 'use client';
-import { BookOpen, CalendarPlus, Camera, Gift, MailCheck, MapPin } from 'lucide-react';
+import { BookOpen, CalendarHeart, Camera, Gift } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Countdown } from '@/components/wedding/countdown';
-import { EventDetails } from '@/components/wedding/event-details';
 import { Intro } from '@/components/wedding/intro';
 import { Monogram } from '@/components/wedding/monogram';
 import { Wordmark } from '@/components/wedding/wordmark';
@@ -17,7 +15,6 @@ import { StoryTimeline } from './story';
 import { Wishes } from './wishes';
 
 const c = cfg.couple;
-const church = cfg.events.church;
 
 function CoupleLockup({ onPhoto = false }: { onPhoto?: boolean }) {
   const name = (role: string, short: string, full: string) => (
@@ -52,6 +49,7 @@ export function HomeIntro() {
   return (
     <Intro
       storageKey="home"
+      label="Open our story"
       enabled={content.intro.home}
       beside={[
         <span key="s" className={introName}>
@@ -68,19 +66,37 @@ export function HomeIntro() {
   );
 }
 
+/** One part of the day, as it happened: time, what, where. */
+function DayPart({ ev }: { ev: (typeof cfg.events)[keyof typeof cfg.events] }) {
+  return (
+    <div className="grid justify-items-center gap-1.5">
+      <div className="font-display text-[clamp(1.4rem,4.6vw,1.75rem)] leading-none text-gold">{ev.time}</div>
+      <h3 className="m-0 font-display text-[clamp(1.1rem,3.8vw,1.35rem)] font-medium tracking-wide">{ev.name}</h3>
+      <p className="m-0 leading-snug text-ivory-dim">
+        <span className="text-foreground">{ev.venue}</span>
+        <br />
+        {ev.venueLine2}
+        <br />
+        {ev.address}
+      </p>
+    </div>
+  );
+}
+
 export function HomeView() {
   const { content } = useSiteContent();
   const photo = content.hero.photo;
+  const outline = 'ui-caps h-11 rounded-[2px] border-gold bg-transparent px-6 text-[0.74rem] tracking-[0.2em] text-gold hover:bg-gold/10 hover:text-gold';
 
   return (
     <>
       <SiteNav
         links={[
-          { href: '/invitation', label: 'Invitation' },
-          ...(content.churchRsvp.open ? [{ href: '/rsvp', label: 'RSVP' }] : []),
           { href: '/our-story', label: 'Our Story' },
+          { href: '#day', label: 'The Day' },
           { href: '/gallery', label: 'Gallery' },
-          { href: content.registryUrl || '#gifts', label: 'Gift Registry', external: !!content.registryUrl },
+          { href: '#wishes', label: 'Wishes' },
+          { href: content.registryUrl || '#gifts', label: 'Gifts', external: !!content.registryUrl },
         ]}
       />
 
@@ -111,65 +127,45 @@ export function HomeView() {
       )}
 
       <main className="mx-auto max-w-[760px]">
-        <section id="invitation" className="pt-8 text-center">
-          <div className="eyebrow">You are invited to</div>
+        <section id="married" className="pt-8 text-center">
+          <div className="eyebrow">Married</div>
           <h1 className="mt-3 mb-0 grid justify-items-center gap-3 font-display text-[clamp(1rem,3.4vw,1.25rem)] font-medium tracking-[0.22em] text-gold uppercase">
             The Making of
             <Wordmark className="w-[min(84vw,460px)] text-ivory" />
           </h1>
           <div className="mt-5 font-display text-[clamp(0.9rem,3.2vw,1.1rem)] tracking-[0.16em] text-ivory">{dateLine}</div>
-          <Countdown startsAt={church.startsAt} />
-          <div className="mt-6 flex justify-center">
+          <p className="lede mx-auto mt-5 max-w-[30em]">
+            Thank you to everyone who celebrated with us, in person, in prayer and from afar. This is the story of our day.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Button asChild size="lg" className="ui-caps h-12 rounded-[2px] px-7 text-[0.78rem] tracking-[0.22em]">
-              <a href="/invitation">Read the invitation</a>
+              <a href="/our-story">
+                <BookOpen /> Our story
+              </a>
+            </Button>
+            <Button asChild size="lg" variant="outline" className={`${outline} h-12`}>
+              <a href="/gallery">
+                <Camera /> Photos
+              </a>
             </Button>
           </div>
         </section>
 
         <Frame id="day">
-          <div className="eyebrow">Together with their families</div>
-          <p className="mx-auto mt-3 mb-0 max-w-[30em] font-display text-[clamp(1.25rem,4.2vw,1.65rem)] leading-snug font-medium tracking-[0.04em] text-ivory">
+          <div className="eyebrow">The day</div>
+          <h2 className="display mt-2.5 mb-3 text-[clamp(1.25rem,3.6vw,1.6rem)]">
+            {weekday()}, {longDate(cfg.date)}
+          </h2>
+          <p className="mx-auto mt-3 mb-0 max-w-[30em] font-display text-[clamp(1.1rem,3.8vw,1.4rem)] leading-snug font-medium tracking-[0.04em] text-ivory">
             {cfg.families.bride}
             <span className="my-1 block font-body text-[0.8em] text-gold italic">and</span>
             {cfg.families.groom}
           </p>
-          <div className="eyebrow mt-3.5">invite you to the wedding ceremony</div>
-          <EventDetails ev={church} date={cfg.date} className="mt-8 border-y border-hairline-soft py-7">
-            <Button asChild size="lg" className="ui-caps h-12 rounded-[2px] px-6 text-[0.74rem] tracking-[0.2em]">
-              <a href={church.mapUrl} target="_blank" rel="noopener">
-                <MapPin /> Directions
-              </a>
-            </Button>
-            <Button
-              asChild
-              size="lg"
-              variant="outline"
-              className="ui-caps h-12 rounded-[2px] border-gold bg-transparent px-6 text-[0.74rem] tracking-[0.2em] text-gold hover:bg-gold/10 hover:text-gold"
-            >
-              <a href={`/calendar/${church.key}.ics`}>
-                <CalendarPlus /> Add to calendar
-              </a>
-            </Button>
-          </EventDetails>
-          {content.churchRsvp.open && (
-            <div className="mt-6 grid justify-items-center gap-2">
-              <Button asChild size="lg" className="ui-caps h-12 rounded-[2px] px-7 text-[0.76rem] tracking-[0.22em]">
-                <a href="/rsvp">
-                  <MailCheck /> RSVP
-                </a>
-              </Button>
-              <p className="m-0 font-ui text-[0.8rem] text-ivory-dim">Let us know if you’ll be with us, and how many are coming.</p>
-            </div>
-          )}
-          {content.publicNotes.length > 0 && (
-            <ul className="mx-auto mt-5 grid max-w-[34em] list-none gap-3 p-0 text-left">
-              {content.publicNotes.map((n) => (
-                <li key={n} className="grid grid-cols-[20px_1fr] gap-2.5 before:pt-1.5 before:text-[0.8rem] before:text-gold before:content-['✦']">
-                  {n}
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="eyebrow mt-3.5">came together to celebrate</div>
+          <div className="mt-8 grid gap-8 border-y border-hairline-soft py-7 sm:grid-cols-2">
+            <DayPart ev={cfg.events.church} />
+            <DayPart ev={cfg.events.trad} />
+          </div>
           <div className="eyebrow mt-6">Colours of the day</div>
           <div className="mt-4 flex flex-wrap justify-center gap-6">
             {cfg.colours.map((x) => (
@@ -184,18 +180,10 @@ export function HomeView() {
         <Frame id="story">
           <div className="eyebrow">Our story</div>
           <h2 className="display mt-2.5 mb-3.5 text-[clamp(1.25rem,3.6vw,1.6rem)]">Two lives, one new chapter</h2>
-          <p className="lede">A new chapter begins as Sarah and Damilare bring their families, promises and futures together under one name: Oluwabioye.</p>
-          {content.story.length ? (
-            <StoryTimeline moments={content.story} />
-          ) : (
-            <p className="lede mt-4 italic">This is the beginning of our story. More moments will be shared here as the celebration draws near.</p>
-          )}
+          <p className="lede">Sarah and Damilare brought their families, promises and futures together under one name: Oluwabioye.</p>
+          {content.story.length > 0 && <StoryTimeline moments={content.story} />}
           <div className="mt-6 flex justify-center">
-            <Button
-              asChild
-              variant="outline"
-              className="ui-caps h-11 rounded-[2px] border-gold bg-transparent px-6 text-[0.74rem] tracking-[0.2em] text-gold hover:bg-gold/10 hover:text-gold"
-            >
+            <Button asChild variant="outline" className={outline}>
               <a href="/our-story">Read our story</a>
             </Button>
           </div>
@@ -203,43 +191,37 @@ export function HomeView() {
 
         <Frame id="gallery">
           <div className="eyebrow">Gallery</div>
-          <h2 className="display mt-2.5 text-[clamp(1.25rem,3.6vw,1.6rem)]">Moments so far</h2>
+          <h2 className="display mt-2.5 text-[clamp(1.25rem,3.6vw,1.6rem)]">Moments from our day</h2>
           {content.gallery.length ? (
             <>
               <Gallery photos={content.gallery.slice(0, 6)} />
               <div className="mt-6 flex justify-center">
-                <Button
-                  asChild
-                  variant="outline"
-                  className="ui-caps h-11 rounded-[2px] border-gold bg-transparent px-6 text-[0.74rem] tracking-[0.2em] text-gold hover:bg-gold/10 hover:text-gold"
-                >
+                <Button asChild variant="outline" className={outline}>
                   <a href="/gallery">{content.gallery.length > 6 ? `See all ${content.gallery.length} photos` : 'View the gallery'}</a>
                 </Button>
               </div>
             </>
           ) : (
-            <p className="lede mt-4 italic">Photos are coming soon. Check back as the celebration draws near.</p>
+            <p className="lede mt-4 italic">Photos from the day are coming soon.</p>
           )}
         </Frame>
 
-        <Registry content={content} />
-
         <Wishes />
 
+        <Registry content={content} />
+
         <section className="pt-2.5 pb-5 text-center">
-          <div className="eyebrow">Questions</div>
+          <div className="eyebrow">Get in touch</div>
           <Contacts />
         </section>
       </main>
       <SiteFooter />
       <Dock
         items={[
-          content.churchRsvp.open && { href: '/rsvp', icon: MailCheck, label: 'RSVP' },
           { href: '/our-story', icon: BookOpen, label: 'Our story' },
+          { href: '#day', icon: CalendarHeart, label: 'The day' },
           { href: '/gallery', icon: Camera, label: 'Gallery' },
-          content.registryUrl
-            ? { href: content.registryUrl, icon: Gift, label: 'Registry', external: true }
-            : { href: '#gifts', icon: Gift, label: 'Registry' },
+          content.registryUrl ? { href: content.registryUrl, icon: Gift, label: 'Gifts', external: true } : { href: '#gifts', icon: Gift, label: 'Gifts' },
         ]}
       />
     </>

@@ -11,12 +11,15 @@ export function Intro({
   enabled = true,
   children,
   beside,
+  label = 'Open the invitation',
 }: {
   storageKey: string;
   enabled?: boolean;
   children: React.ReactNode;
   /** Shown either side of the seal, e.g. the bride by the S of the monogram and the groom by the D. */
   beside?: [React.ReactNode, React.ReactNode];
+  /** What tapping the seal does, for screen readers. */
+  label?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // The boot script has already un-hidden the envelope if it should show; read that once on hydration.
@@ -78,7 +81,7 @@ export function Intro({
           <button
             type="button"
             onClick={open}
-            aria-label="Open the invitation"
+            aria-label={label}
             className="w-[clamp(124px,34vw,170px)] cursor-pointer rounded-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-gold-bright/70 focus-visible:ring-offset-4 focus-visible:ring-offset-transparent [filter:drop-shadow(0_12px_22px_rgb(0_0_0/0.55))_drop-shadow(0_0_14px_rgb(231_203_143/0.25))] motion-safe:animate-seal-glow"
           >
             <WaxSeal />
