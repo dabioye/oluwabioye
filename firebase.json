@@ -38,6 +38,10 @@
             {
               "key": "Referrer-Policy",
               "value": "same-origin"
+            },
+            {
+              "key": "X-Robots-Tag",
+              "value": "noindex, nofollow"
             }
           ]
         }
@@ -45,18 +49,139 @@
       "redirects": [
         {
           "source": "/i/:code",
-          "destination": "https://oluwabioye.dabioye.com/i/:code",
+          "destination": "/",
           "type": 301
         },
         {
           "source": "/c/:code",
-          "destination": "https://oluwabioye.dabioye.com/c/:code",
+          "destination": "/",
           "type": 301
         },
         {
           "source": "/checkin",
-          "destination": "https://oluwabioye.dabioye.com/checkin",
-          "type": 302
+          "destination": "/",
+          "type": 301
+        },
+        {
+          "source": "/invitation",
+          "destination": "/",
+          "type": 301
+        },
+        {
+          "source": "/rsvp",
+          "destination": "/",
+          "type": 301
+        }
+      ],
+      "rewrites": [
+        {
+          "source": "/api/**",
+          "function": {
+            "functionId": "api",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/media/**",
+          "function": {
+            "functionId": "api",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/calendar/**",
+          "function": {
+            "functionId": "api",
+            "region": "europe-west1"
+          }
+        }
+      ]
+    },
+    {
+      "target": "old",
+      "public": "web/redirect-site",
+      "cleanUrls": true,
+      "trailingSlash": false,
+      "ignore": [
+        "firebase.json",
+        "**/.*"
+      ],
+      "headers": [
+        {
+          "source": "**",
+          "headers": [
+            {
+              "key": "X-Robots-Tag",
+              "value": "noindex, nofollow"
+            }
+          ]
+        }
+      ],
+      "redirects": [
+        {
+          "source": "/",
+          "destination": "https://oluwabioye.dabioye.com/",
+          "type": 301
+        },
+        {
+          "source": "/our-story",
+          "destination": "https://oluwabioye.dabioye.com/our-story",
+          "type": 301
+        },
+        {
+          "source": "/gallery",
+          "destination": "https://oluwabioye.dabioye.com/gallery",
+          "type": 301
+        },
+        {
+          "source": "/privacy",
+          "destination": "https://oluwabioye.dabioye.com/privacy",
+          "type": 301
+        },
+        {
+          "source": "/create-your-event-site",
+          "destination": "https://oluwabioye.dabioye.com/create-your-event-site",
+          "type": 301
+        },
+        {
+          "source": "/admin",
+          "destination": "https://oluwabioye.dabioye.com/admin",
+          "type": 301
+        },
+        {
+          "source": "/admin/:rest*",
+          "destination": "https://oluwabioye.dabioye.com/admin/:rest*",
+          "type": 301
+        },
+        {
+          "source": "/img/:rest*",
+          "destination": "https://oluwabioye.dabioye.com/img/:rest*",
+          "type": 301
+        },
+        {
+          "source": "/i/:code",
+          "destination": "https://oluwabioye.dabioye.com/",
+          "type": 301
+        },
+        {
+          "source": "/c/:code",
+          "destination": "https://oluwabioye.dabioye.com/",
+          "type": 301
+        },
+        {
+          "source": "/checkin",
+          "destination": "https://oluwabioye.dabioye.com/",
+          "type": 301
+        },
+        {
+          "source": "/invitation",
+          "destination": "https://oluwabioye.dabioye.com/",
+          "type": 301
+        },
+        {
+          "source": "/rsvp",
+          "destination": "https://oluwabioye.dabioye.com/",
+          "type": 301
         }
       ],
       "rewrites": [

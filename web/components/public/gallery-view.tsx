@@ -17,9 +17,9 @@ export function GalleryView() {
       <SiteNav
         links={[
           { href: '/', label: 'Home' },
-          { href: '/invitation', label: 'Invitation' },
+          { href: '/#day', label: 'The Day' },
           { href: '/our-story', label: 'Our Story' },
-          { href: content.registryUrl || '/#gifts', label: 'Gift Registry', external: !!content.registryUrl },
+          { href: content.registryUrl || '/#gifts', label: 'Gifts', external: !!content.registryUrl },
         ]}
       />
       <main className="mx-auto max-w-[980px] pb-6">

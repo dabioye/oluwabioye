@@ -17,68 +17,63 @@ async function addGuest(request: APIRequestContext, body: Record<string, unknown
   return (await r.json()) as { code: string; name: string; id: string };
 }
 
-test('public site: church wedding only, no code box', async ({ page }) => {
+test('one site after the wedding: the story of the day, hidden from search engines, with no invitation or RSVP left', async ({ page, request }) => {
   await page.goto(PUBLIC);
-  await expect(page.getByRole('button', { name: 'Open the invitation' })).toBeVisible();
-  await page.getByRole('button', { name: 'Open the invitation' }).click();
+  await page.getByRole('button', { name: 'Open our story' }).click();
   await expect(page.locator('#intro')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Wedding Ceremony' })).toBeVisible();
-  // Every Gift Registry link goes straight to the registry, not to a section of the site.
-  const registry = page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Gift Registry' });
-  await expect(registry).toHaveAttribute('href', 'https://wishgum.com/w/sarahdamilare_');
-  await expect(registry).toHaveAttribute('target', '_blank');
-  await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Gallery' })).toHaveAttribute('href', '/gallery');
-  await expect(page.locator('#gallery')).toContainText('Photos are coming soon');
+  await expect(page.locator('#married')).toContainText('Married');
+  await expect(page.locator('#married')).toContainText('Thank you to everyone who celebrated with us');
+  // The day as it happened: both the church ceremony and the traditional wedding.
+  const day = page.locator('#day');
+  await expect(day.getByRole('heading', { name: 'Wedding Ceremony' })).toBeVisible();
+  await expect(day.getByRole('heading', { name: 'Traditional Wedding & Reception' })).toBeVisible();
+  await expect(day).toContainText('Garden of Peace');
+  await expect(day).toContainText('SCFN Multipurpose Hall');
+  const nav = page.getByRole('navigation', { name: 'Sections' });
+  await expect(nav.getByRole('link', { name: 'Gifts' })).toHaveAttribute('href', 'https://wishgum.com/w/sarahdamilare_');
+  await expect(nav.getByRole('link', { name: 'Gallery' })).toHaveAttribute('href', '/gallery');
+  await expect(nav.getByRole('link', { name: 'Invitation' })).toHaveCount(0);
+  await expect(nav.getByRole('link', { name: 'RSVP' })).toHaveCount(0);
+  await expect(page.locator('#gallery')).toContainText('Photos from the day are coming soon');
   await expect(page.getByText('Oluwafunmilayo Emem')).toBeVisible();
   await expect(page.getByRole('link', { name: '+234 903 002 2185' })).toHaveAttribute('href', 'tel:+2349030022185');
-  const body = await page.locator('body').innerText();
-  expect(body).toContain('Garden of Peace');
-  expect(body).not.toMatch(/SCFN|Traditional Wedding/);
-  // No invitation-code box: the only form fields are the wish form's.
-  await expect(page.locator('input:visible')).toHaveCount(1);
   await expect(page.getByLabel('Your name')).toBeVisible();
-  await expect(page.locator('#day').getByRole('link', { name: 'RSVP', exact: true })).toHaveAttribute('href', '/rsvp');
+  // Shared by link only.
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  const home = await request.get(PUBLIC);
+  expect(home.headers()['x-robots-tag']).toContain('noindex');
+  expect(await (await request.get(`${PUBLIC}/robots.txt`)).text()).toMatch(/Disallow: \/\s*$/m);
 
-  // The invitation page is the printed card, then date, time and place with directions and calendar, then the registry.
-  await page.goto(`${PUBLIC}/invitation`);
-  await expect(page.getByRole('img', { name: /^Invitation: together with their families/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Wedding Ceremony', exact: true })).toBeVisible();
-  await expect(page.getByText('78/80 Falolu Road, Surulere, Lagos')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Directions' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Add to calendar' })).toHaveAttribute('href', '/calendar/church.ics');
-  await expect(page.getByRole('heading', { name: 'Celebrate our new chapter' })).toBeVisible();
+  // Invitation, RSVP, gate and personal links are retired: they land on the home page.
+  for (const old of ['/invitation', '/rsvp', '/checkin', '/i/ABC234', '/c/ABC234']) {
+    const r = await request.get(`${PUBLIC}${old}`, { maxRedirects: 0 });
+    expect(r.status(), old).toBe(301);
+    expect(r.headers().location, old).toBe('/');
+  }
   // A public privacy policy (Meta needs one to publish the WhatsApp app), linked from every footer.
   await page.goto(`${PUBLIC}/privacy`);
   await expect(page.getByRole('heading', { name: 'Privacy policy' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Your choices, and deleting your data' })).toBeVisible();
   await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy');
-  // The gallery has a page of its own.
   await page.goto(`${PUBLIC}/gallery`);
-  await expect(page.getByRole('heading', { name: 'Moments so far' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'The Day' })).toHaveAttribute('href', '/#day');
   await page.goto(`${PUBLIC}/our-story`);
   await expect(page.getByRole('heading', { name: /The Making/ })).toBeVisible();
 });
 
-test('church guests RSVP on the website and the couple sees who is expected', async ({ page }) => {
-  await skipIntro(page);
-  await page.goto(`${PUBLIC}/rsvp`);
-  await expect(page.getByRole('heading', { name: 'Will you be attending our wedding?' })).toBeVisible();
-  await page.getByLabel('Your name').fill('Yemi Coker');
-  await page.getByLabel('Phone / WhatsApp').fill('0805 444 1212');
-  await page.getByLabel('How many of you, including you?').selectOption('3');
-  await page.getByRole('button', { name: 'Send RSVP' }).click();
-  await expect(page.getByRole('heading', { name: 'Thank you, Yemi' })).toBeVisible();
-  await expect(page.getByText('all 3 of you')).toBeVisible();
-
-  // On a page of their own, apart from the private invitations on the desk.
-  await page.goto(`${PUBLIC}/admin/church`);
-  await page.getByLabel('Password').fill('test-admin');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('row', { name: /Yemi Coker/ })).toContainText('Attending');
-  await expect(page.getByText('Expected people')).toBeVisible();
-  await page.goto(`${PUBLIC}/admin`);
-  await expect(page.getByText('Invitation desk')).toBeVisible();
-  await expect(page.getByText('Yemi Coker')).toHaveCount(0);
+test('the old address forwards every page to the same page on Oluwabioye, and keeps its API for webhooks', async () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../firebase.json'), 'utf8'));
+  const old = cfg.hosting.find((h: { target: string }) => h.target === 'old');
+  const to = (src: string) => old.redirects.find((r: { source: string }) => r.source === src)?.destination;
+  expect(to('/')).toBe('https://oluwabioye.dabioye.com/');
+  expect(to('/our-story')).toBe('https://oluwabioye.dabioye.com/our-story');
+  expect(to('/admin/:rest*')).toBe('https://oluwabioye.dabioye.com/admin/:rest*');
+  expect(to('/rsvp')).toBe('https://oluwabioye.dabioye.com/');
+  expect(old.rewrites.map((r: { source: string }) => r.source)).toEqual(['/api/**', '/media/**', '/calendar/**']);
+  // Any other page: forwarded by its 404 page, path and all.
+  const nf = fs.readFileSync(path.join(__dirname, '../../redirect-site/404.html'), 'utf8');
+  expect(nf).toContain("location.replace('https://oluwabioye.dabioye.com' + location.pathname + location.search + location.hash)");
+  const rc = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../.firebaserc'), 'utf8'));
+  expect(rc.targets.sarahanddamilare.hosting).toEqual({ public: ['oluwabioye-invite'], old: ['sarahanddamilare'] });
 });
 
 test('a wish shows on the website only after the couple approves it', async ({ page }) => {
@@ -103,19 +98,6 @@ test('a wish shows on the website only after the couple approves it', async ({ p
   await page.goto(`${PUBLIC}/#wishes`);
   await expect(page.locator('#wishes')).toContainText('May your home overflow with joy.');
   await expect(page.locator('#wishes')).toContainText('Uncle Femi');
-});
-
-test('the public build never ships traditional-wedding files', async () => {
-  const dir = path.join(__dirname, '../../dist/public');
-  expect(fs.existsSync(path.join(dir, 'img/invite-trad.jpg'))).toBe(false);
-  expect(fs.existsSync(path.join(dir, 'i.html'))).toBe(false);
-  expect(fs.readFileSync(path.join(dir, 'index.html'), 'utf8')).not.toContain('SCFN');
-});
-
-test('public /i/CODE links move to the invite site', async ({ request }) => {
-  const r = await request.get(`${PUBLIC}/i/ABC234`, { maxRedirects: 0 });
-  expect(r.status()).toBe(301);
-  expect(r.headers().location).toBe(`${INVITE}/i/ABC234`);
 });
 
 test('guest enters their code, is remembered, RSVPs and gets their access card', async ({ page, request }) => {
