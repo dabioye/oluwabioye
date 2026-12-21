@@ -81,9 +81,23 @@ Troubleshooting:
 
 ### Cost and notes
 - Blaze is required for Cloud Functions. At this traffic it stays in the free allowance; set a $1 budget alert.
-- Photos uploaded in the admin are stored in Firestore (resized in the browser to under 1 MB) and served from `/media/…` with a one-year CDN cache. No Storage bucket is needed.
+- Photos uploaded in the admin are stored in Firestore (resized in the browser to under 1 MB) and served from `/media/…` with a one-year CDN cache.
+- Guests' photos and videos from the day (`/memories`) need the project's default Storage bucket. See [Photos and videos from the day](#photos-and-videos-from-the-day-memories).
 - The session cookie is named `__session` because Firebase Hosting drops all other cookies.
 - Firestore rules deny all browser access; only the function reads and writes.
+
+## Photos and videos from the day (`/memories`)
+
+Anyone with the link can share photos (JPEG, PNG, WebP, GIF, up to 40 MB) and videos (MP4, MOV, WebM, up to 1 GB) with their name and an optional caption. The home page has a **Memories** section that links there.
+
+- **Guests' uploads wait for you.** They land in **Desk → Photos & videos → Waiting**. **Approve** puts one on the website, **Hide** takes it off (its old link stops working), and **Delete** removes the file for good.
+- **Your own uploads go straight up.** On that desk page, **Add your own** posts them at once under "From Sarah & Damilare", shown first on `/memories`. Planners' uploads also go straight up, under the name they type.
+- **Files keep their original quality.** The browser also draws a small preview (kept in Firestore like the other uploaded images). **Original** on the desk opens the full file.
+- **Uploads bypass the function.** The server opens a resumable upload to Cloud Storage, and the browser sends the file straight there. Nothing is public until approved: each file is read through a Firebase download token that only the server holds, and the website gets it only after approval. Unfinished uploads are cleared after a day.
+
+**One-time setup:** in the Firebase console → **Storage** → **Get started**, choose **production mode** and location `europe-west1`. That creates the default bucket (`sarahanddamilare.firebasestorage.app`). Production-mode rules deny all browser access, which is what we want, since only the function writes. To use a different bucket, set `MEMORIES_BUCKET` in `functions/.env`.
+
+Locally (`STORE=json`), files go to `data/memories/` instead.
 
 ## Editing the website without code
 

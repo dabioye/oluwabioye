@@ -21,6 +21,7 @@ export function StoryView() {
           { href: '/', label: 'Home' },
           { href: '/#day', label: 'The Day' },
           { href: '/gallery', label: 'Gallery' },
+          { href: '/memories', label: 'Memories' },
           { href: content.registryUrl || '/#gifts', label: 'Gifts', external: !!content.registryUrl },
         ]}
       />
@@ -61,7 +62,7 @@ export function StoryView() {
           <p className="lede mt-2">{longDate(cfg.date)} · Lagos, Nigeria</p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Button asChild size="lg" className="ui-caps h-12 rounded-[2px] px-6 text-[0.74rem] tracking-[0.2em]">
-              <a href="/invitation">View the invitation</a>
+              <a href="/memories">Photos &amp; videos from the day</a>
             </Button>
             <Button
               asChild

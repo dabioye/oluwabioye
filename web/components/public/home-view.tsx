@@ -1,5 +1,5 @@
 'use client';
-import { BookOpen, CalendarHeart, Camera, Gift } from 'lucide-react';
+import { BookOpen, CalendarHeart, Camera, Gift, ImagePlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Intro } from '@/components/wedding/intro';
 import { Monogram } from '@/components/wedding/monogram';
@@ -10,6 +10,7 @@ import { cfg } from '@/lib/config';
 import { useSiteContent } from '@/lib/content';
 import { longDate, weekday } from '@/lib/format';
 import { Gallery } from './gallery';
+import { MemoryGrid, useMemories } from './memories';
 import { Registry } from './registry';
 import { StoryTimeline } from './story';
 import { Wishes } from './wishes';
@@ -85,6 +86,7 @@ function DayPart({ ev }: { ev: (typeof cfg.events)[keyof typeof cfg.events] }) {
 
 export function HomeView() {
   const { content } = useSiteContent();
+  const memories = useMemories();
   const photo = content.hero.photo;
   const outline = 'ui-caps h-11 rounded-[2px] border-gold bg-transparent px-6 text-[0.74rem] tracking-[0.2em] text-gold hover:bg-gold/10 hover:text-gold';
 
@@ -95,6 +97,7 @@ export function HomeView() {
           { href: '/our-story', label: 'Our Story' },
           { href: '#day', label: 'The Day' },
           { href: '/gallery', label: 'Gallery' },
+          { href: '/memories', label: 'Memories' },
           { href: '#wishes', label: 'Wishes' },
           { href: content.registryUrl || '#gifts', label: 'Gifts', external: !!content.registryUrl },
         ]}
@@ -144,8 +147,8 @@ export function HomeView() {
               </a>
             </Button>
             <Button asChild size="lg" variant="outline" className={`${outline} h-12`}>
-              <a href="/gallery">
-                <Camera /> Photos
+              <a href="/memories">
+                <Camera /> Photos &amp; videos
               </a>
             </Button>
           </div>
@@ -206,6 +209,25 @@ export function HomeView() {
           )}
         </Frame>
 
+        <Frame id="memories">
+          <div className="eyebrow">Memories</div>
+          <h2 className="display mt-2.5 text-[clamp(1.25rem,3.6vw,1.6rem)]">Photos &amp; videos from the day</h2>
+          <p className="lede mt-2.5">Did you take photos or videos at the church, the traditional wedding or the reception? We would love to see them.</p>
+          {memories && memories.length > 0 && <MemoryGrid items={memories.slice(0, 6)} />}
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Button asChild size="lg" className="ui-caps h-12 rounded-[2px] px-7 text-[0.76rem] tracking-[0.22em]">
+              <a href="/memories#share">
+                <ImagePlus /> Share yours
+              </a>
+            </Button>
+            {memories && memories.length > 0 && (
+              <Button asChild variant="outline" className={`${outline} h-12`}>
+                <a href="/memories">{memories.length > 6 ? `See all ${memories.length}` : 'See them all'}</a>
+              </Button>
+            )}
+          </div>
+        </Frame>
+
         <Wishes />
 
         <Registry content={content} />
@@ -220,7 +242,7 @@ export function HomeView() {
         items={[
           { href: '/our-story', icon: BookOpen, label: 'Our story' },
           { href: '#day', icon: CalendarHeart, label: 'The day' },
-          { href: '/gallery', icon: Camera, label: 'Gallery' },
+          { href: '/memories', icon: Camera, label: 'Photos' },
           content.registryUrl ? { href: content.registryUrl, icon: Gift, label: 'Gifts', external: true } : { href: '#gifts', icon: Gift, label: 'Gifts' },
         ]}
       />

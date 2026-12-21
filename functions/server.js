@@ -18,6 +18,7 @@ const offlineGate = require('./src/offline-gate');
 const email = require('./src/email');
 const leads = require('./src/leads');
 const wishes = require('./src/wishes');
+const memories = require('./src/memories');
 const churchCards = require('./src/church-cards');
 const planners = require('./src/planners');
 const actor = require('./src/actor');
@@ -258,6 +259,54 @@ app.post('/api/wishes', limit(5, 10 * 60e3), wrap(async (req, res) => {
   await store.logActivity('wish', { id: null, name: wish.name });
   res.json({ ok: true });
 }));
+
+// Photos and videos from the day. Anyone with the link can share them; a guest's upload waits for the couple's approval.
+// The browser sends the file straight to storage (the URL from POST), then says it's done with a small preview.
+app.get('/api/memories', wrap(async (req, res) => {
+  res.set('Cache-Control', 'public, max-age=0, s-maxage=60');
+  res.json({ memories: await memories.approved() });
+}));
+app.post('/api/memories', limit(60, 10 * 60e3), wrap(async (req, res) => {
+  if (req.body.website) return res.status(400).json({ error: 'Please try again.' }); // bot trap
+  const r = await memories.start(req.body, { couple: isAdmin(req) && !isPlanner(req), trusted: isAdmin(req), origin: new URL(BASE_URL()).origin });
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json({ id: r.memory.id, key: r.memory.key, uploadUrl: r.uploadUrl });
+}));
+const ownUpload = async (req, res) => {
+  const m = await memories.byId(req.params.id);
+  const key = String(req.body?.key || req.query.k || '');
+  if (!m || !key || !safeEq(key, m.key)) { res.status(404).json({ error: 'That upload has expired. Please try again.' }); return null; }
+  return m;
+};
+// A small JPEG preview drawn by the browser, kept with the other uploaded images.
+async function savePreview(dataUrl) {
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  if (!m) return '';
+  const buf = Buffer.from(m[1], 'base64');
+  if (buf.length > 600 * 1024 || buf[0] !== 0xff || buf[1] !== 0xd8) return '';
+  return '/media/' + (await store.saveMedia(buf, 'image/jpeg'));
+}
+app.post('/api/memories/:id/done', limit(60, 10 * 60e3), wrap(async (req, res) => {
+  const m = await ownUpload(req, res); if (!m) return;
+  const r = await memories.finish(m, m.status === 'uploading' ? await savePreview(req.body.thumb) : '');
+  if (r.error) return res.status(400).json({ error: r.error });
+  if (r.memory.status === 'pending') await store.logActivity('memory', { id: null, name: r.memory.name });
+  res.json({ ok: true, status: r.memory.status });
+}));
+// Local stand-in for the storage bucket (STORE=json): the upload itself, and reading a file back with its token.
+if (memories.files.kind === 'local') {
+  app.put('/api/memories/:id/upload', wrap(async (req, res) => {
+    const m = await ownUpload(req, res); if (!m) return;
+    if (m.status !== 'uploading') return res.status(409).json({ error: 'Already uploaded' });
+    await memories.files.write(m.path, req);
+    res.json({ ok: true });
+  }));
+  app.get('/api/memories/:id/file', wrap(async (req, res) => {
+    const m = await memories.byId(req.params.id);
+    if (!m?.token || !safeEq(String(req.query.t || ''), m.token)) return res.sendStatus(404);
+    res.set('Cache-Control', 'private, max-age=3600').type(m.type).sendFile(memories.files.localPath(m.path));
+  }));
+}
 
 // ---------- private invitations ----------
 // Code entry on the invite site's front page.
@@ -634,6 +683,17 @@ api.patch('/wishes/:id', wrap(async (req, res) => {
   w ? res.json(w) : res.status(404).json({ error: 'That message is gone' });
 }));
 api.delete('/wishes/:id', wrap(async (req, res) => res.json({ ok: await wishes.remove(req.params.id) })));
+// Photos and videos shared from the website: waiting, on the website, hidden. Unfinished uploads over a day old are cleared.
+api.get('/memories', wrap(async (req, res) => {
+  await memories.sweep();
+  res.json({ memories: (await memories.all()).filter((m) => m.status !== 'uploading').map(memories.forDesk) });
+}));
+api.patch('/memories/:id', wrap(async (req, res) => {
+  if (!memories.STATUSES.includes(req.body.status)) return res.status(400).json({ error: 'Choose approve or hide' });
+  const m = await memories.setStatus(req.params.id, req.body.status);
+  m ? res.json(memories.forDesk(m)) : res.status(404).json({ error: 'That photo or video is gone' });
+}));
+api.delete('/memories/:id', wrap(async (req, res) => res.json({ ok: await memories.remove(req.params.id) })));
 app.use('/api/admin', api);
 
 // ---------- private budget (admin password, then the couple's own passcode) ----------

@@ -267,6 +267,27 @@ export type InboxConversation = {
 };
 
 /** A message left for the couple on the public site, as visitors see it once approved. */
+/** A photo or video from the day on the website. */
+export type PublicMemory = {
+  id: string;
+  name: string;
+  caption: string;
+  kind: 'photo' | 'video';
+  url: string;
+  thumb: string;
+  width: number;
+  height: number;
+  fromCouple: boolean;
+  at: string;
+};
+/** The same upload as the desk sees it: waiting for approval, on the website or hidden. */
+export type Memory = Omit<PublicMemory, 'at'> & {
+  type: string;
+  size: number;
+  status: 'pending' | 'approved' | 'hidden';
+  createdAt: string;
+  reviewedAt: string | null;
+};
 export type PublicWish = { id: string; name: string; message: string; at: string };
 /** The same message as the admin sees it, waiting for approval, shown or hidden. */
 export type Wish = { id: string; name: string; message: string; status: 'pending' | 'approved' | 'hidden'; createdAt: string; reviewedAt: string | null };

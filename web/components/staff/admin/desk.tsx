@@ -371,6 +371,7 @@ export function Desk() {
           { href: '/admin/church-cards', label: 'Church invitations' },
           { href: '/admin/church', label: 'Church RSVPs' },
           { href: '/admin/inbox', label: 'Inbox' },
+          { href: '/admin/memories', label: 'Photos & videos' },
           { href: '/admin/wishes', label: 'Wishes' },
           { href: '/admin/budget', label: 'Budget' },
           { href: '/admin/site', label: 'Edit website' },

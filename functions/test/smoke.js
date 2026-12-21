@@ -235,6 +235,71 @@ const store = require('../src/store');
   ws = (await (await req('/api/admin/wishes', { headers: { cookie: admin } })).json()).wishes;
   assert.equal(ws.length, 0);
 
+  // Photos and videos from the day: a guest's upload waits for approval; the couple's go straight up, marked as theirs.
+  {
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000, 7)]);
+    const thumb = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xdb, 1, 2, 3]).toString('base64');
+    const start = (body, cookie) => req('/api/memories', json('POST', body, cookie));
+    assert.equal((await start({ name: '', type: 'image/jpeg', size: 10 })).status, 400, 'needs a name');
+    assert.equal((await start({ name: 'Kemi', type: 'application/pdf', size: 10 })).status, 400, 'photos and videos only');
+    assert.equal((await start({ name: 'Kemi', type: 'video/mp4', size: 2 * 1024 ** 3 })).status, 400, 'size limit');
+    assert.equal((await start({ name: 'Bot', type: 'image/jpeg', size: 10, website: 'x.test' })).status, 400, 'bot trap');
+    r = await start({ name: 'Kemi Bello', caption: 'The first dance', type: 'image/jpeg', size: jpeg.length, width: 4000, height: 3000 });
+    assert.equal(r.status, 200);
+    const up = await r.json();
+    assert.ok(up.uploadUrl.startsWith(`/api/memories/${up.id}/upload?k=`), 'local stand-in upload');
+    assert.equal((await req(`/api/memories/${up.id}/done`, json('POST', { key: up.key }))).status, 400, 'nothing uploaded yet');
+    assert.equal((await req(`/api/memories/${up.id}/upload?k=wrong`, { method: 'PUT', body: jpeg })).status, 404, 'needs the upload key');
+    assert.equal((await req(up.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg })).status, 200);
+    assert.equal((await req(`/api/memories/${up.id}/done`, json('POST', { key: 'wrong' }))).status, 404);
+    r = await req(`/api/memories/${up.id}/done`, json('POST', { key: up.key, thumb }));
+    assert.deepEqual(await r.json(), { ok: true, status: 'pending' });
+    assert.deepEqual((await (await req('/api/memories')).json()).memories, [], 'waits for approval');
+    assert.equal((await req('/api/admin/memories')).status, 401);
+    let ms = (await (await req('/api/admin/memories', { headers: { cookie: admin } })).json()).memories;
+    assert.equal(ms.length, 1);
+    assert.equal(ms[0].status, 'pending');
+    assert.ok(ms[0].thumb.startsWith('/media/'), 'keeps the preview');
+    assert.ok(!('key' in ms[0]) && !('token' in ms[0]), 'no upload secrets on the desk');
+    const pendingUrl = ms[0].url;
+    assert.equal((await req(pendingUrl)).status, 200, 'the desk can open it');
+    assert.equal((await req(pendingUrl.replace(/t=[^&]+/, 't=nope'))).status, 404);
+    r = await req(`/api/admin/memories/${up.id}`, json('PATCH', { status: 'approved' }, admin));
+    assert.equal(r.status, 200);
+    let pub = (await (await req('/api/memories')).json()).memories;
+    assert.equal(pub.length, 1);
+    assert.equal(pub[0].name, 'Kemi Bello');
+    assert.equal(pub[0].caption, 'The first dance');
+    assert.equal(pub[0].fromCouple, false);
+    const file = await req(pub[0].url);
+    assert.equal(file.status, 200);
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), jpeg, 'the original, byte for byte');
+    // Hiding takes it off the website and its old link stops working; showing again gives a new one.
+    await req(`/api/admin/memories/${up.id}`, json('PATCH', { status: 'hidden' }, admin));
+    assert.deepEqual((await (await req('/api/memories')).json()).memories, []);
+    assert.equal((await req(pub[0].url)).status, 404, 'old link revoked');
+    await req(`/api/admin/memories/${up.id}`, json('PATCH', { status: 'approved' }, admin));
+    pub = (await (await req('/api/memories')).json()).memories;
+    assert.equal((await req(pub[0].url)).status, 200);
+    // The couple's own: straight onto the website, first in line.
+    r = await start({ type: 'video/mp4', size: 3000 }, admin);
+    const own = await r.json();
+    await req(own.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'video/mp4' }, body: Buffer.alloc(3000, 1) });
+    assert.deepEqual(await (await req(`/api/memories/${own.id}/done`, json('POST', { key: own.key }))).json(), { ok: true, status: 'approved' });
+    pub = (await (await req('/api/memories')).json()).memories;
+    assert.deepEqual(pub.map((m) => [m.kind, m.fromCouple, m.name]), [['video', true, 'Sarah & Damilare'], ['photo', false, 'Kemi Bello']]);
+    // A file that didn't arrive whole is turned away.
+    r = await start({ name: 'Tunde', type: 'image/png', size: 50000 });
+    const short = await r.json();
+    await req(short.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: Buffer.alloc(100) });
+    assert.equal((await req(`/api/memories/${short.id}/done`, json('POST', { key: short.key }))).status, 400);
+    ms = (await (await req('/api/admin/memories', { headers: { cookie: admin } })).json()).memories;
+    assert.equal(ms.length, 2, 'unfinished uploads stay off the desk');
+    for (const m of ms) assert.equal((await req(`/api/admin/memories/${m.id}`, { method: 'DELETE', headers: { cookie: admin } })).status, 200);
+    assert.equal((await req(pub[1].url)).status, 404, 'deleted with its file');
+    assert.deepEqual((await (await req('/api/memories')).json()).memories, []);
+  }
+
   // Two domains: links point at the invite site; the trad calendar is not offered on the public site
   process.env.BASE_URL = 'http://public.test';
   process.env.INVITE_URL = 'http://invite.test';

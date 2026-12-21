@@ -72,6 +72,8 @@ export function activityText(a: Activity) {
     nudged: `Reminded ${a.name} to RSVP`,
     thanked: `Thanked ${a.name}${a.extra ? ` (${a.extra})` : ''}`,
     planner: `Planner sign-in for ${a.name} ${a.extra}`,
+    wish: `${a.name} left a wish`,
+    memory: `${a.name} shared a photo or video from the day`,
   };
   return t[a.type] || a.type;
 }

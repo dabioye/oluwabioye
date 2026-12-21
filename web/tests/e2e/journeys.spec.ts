@@ -100,6 +100,65 @@ test('a wish shows on the website only after the couple approves it', async ({ p
   await expect(page.locator('#wishes')).toContainText('Uncle Femi');
 });
 
+test('guests share photos from the day, which show once the couple approve them; the couple’s own go straight up', async ({ page }) => {
+  const photo = path.join(__dirname, '..', '..', 'site-assets', 'public', 'img', 'couple.jpg');
+  await page.goto(`${PUBLIC}/memories`);
+  await expect(page.getByText('Be the first to share a photo or video from the day.')).toBeVisible();
+  const share = page.locator('#share');
+  await share.getByLabel('Your name').fill('Kemi Bello');
+  await share.getByLabel(/A caption/).fill('The first dance');
+  await share.getByLabel('Choose photos and videos').setInputFiles(photo);
+  await expect(share.getByRole('list', { name: 'Chosen files' })).toContainText('couple.jpg');
+  await share.getByRole('button', { name: 'Share', exact: true }).click();
+  await expect(share.getByText('Thank you, Kemi')).toBeVisible();
+  await expect(share).toContainText('once Sarah or Damilare have seen it');
+  await page.reload();
+  await expect(page.getByText('Be the first to share a photo or video from the day.')).toBeVisible();
+
+  await page.goto(`${PUBLIC}/admin/memories`);
+  await page.getByLabel('Password').fill('test-admin');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('1 waiting for approval')).toBeVisible();
+  await expect(page.getByText('The first dance')).toBeVisible();
+  await page.getByRole('button', { name: 'Approve the photo from Kemi Bello' }).click();
+  await expect(page.getByText('On the website', { exact: true }).last()).toBeVisible();
+
+  // The couple's own, from the desk: on the website straight away, marked as theirs.
+  await page.getByRole('button', { name: 'Add your own' }).click();
+  await expect(page.getByLabel('Your name')).toHaveValue('Sarah & Damilare');
+  await page.getByLabel('Choose photos and videos').setInputFiles(photo);
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  await expect(page.getByText('It’s on the website now.')).toBeVisible();
+
+  await page.goto(`${PUBLIC}/memories`);
+  await expect(page.getByRole('heading', { name: 'From Sarah & Damilare' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'From our family & friends' })).toBeVisible();
+  await page.getByRole('button', { name: 'View Photo from Kemi Bello: The first dance' }).click();
+  await expect(page.getByRole('dialog').locator('img')).toHaveJSProperty('complete', true);
+  expect(
+    await page
+      .getByRole('dialog')
+      .locator('img')
+      .evaluate((i: HTMLImageElement) => i.naturalWidth),
+  ).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+
+  await skipIntro(page);
+  await page.goto(`${PUBLIC}/#memories`);
+  const home = page.locator('#memories');
+  await expect(home.getByRole('button', { name: /^View Photo from/ })).toHaveCount(2);
+  await expect(home.getByRole('link', { name: 'Share yours' })).toHaveAttribute('href', '/memories#share');
+
+  // Tidy up for the other tests.
+  await page.goto(`${PUBLIC}/admin/memories`);
+  await page.getByRole('tab', { name: /On the website/ }).click();
+  for (const who of ['Kemi Bello', 'Sarah & Damilare']) {
+    await page.getByRole('button', { name: `Delete the photo from ${who}` }).click();
+    await page.getByRole('button', { name: `Confirm deleting the photo from ${who}` }).click();
+    await expect(page.getByRole('button', { name: `Delete the photo from ${who}` })).toHaveCount(0);
+  }
+});
+
 test('guest enters their code, is remembered, RSVPs and gets their access card', async ({ page, request }) => {
   const g = await addGuest(request, { name: 'Tope Omidiji', phone: '08031234567', driverCard: true });
   await page.goto(INVITE);
