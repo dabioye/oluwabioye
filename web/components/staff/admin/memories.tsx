@@ -139,7 +139,7 @@ export function MemoriesDesk() {
                   href={m.status === 'hidden' ? undefined : m.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="relative block aspect-[4/3] bg-navy"
+                  className="relative block aspect-[4/3] overflow-hidden bg-navy"
                   aria-label={`Open the ${what(m)} from ${m.name} full size`}
                 >
                   {m.thumb || m.kind === 'photo' ? (
